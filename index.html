@@ -1,180 +1,1593 @@
-<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>cloudgas30</title><style>*{box-sizing:border-box;margin:0;padding:0;background:#000;color:#fff;font:13px monospace;border:none;border-radius:0!important}body{display:flex;flex-direction:column;min-height:100dvh}header,footer{display:flex;flex-wrap:wrap;gap:4px;padding:4px;position:sticky;top:0;z-index:2}footer{top:auto;bottom:0;margin-top:auto}input,select,button,textarea{border:1px solid #fff;padding:6px 8px;flex:1 1 auto;min-width:0;max-width:100%;outline:none}button,select{cursor:pointer}button:disabled{opacity:.35}#st,#q{flex:3 1 90px}textarea{min-height:160px;width:100%}button:active,.u{background:#fff;color:#000}main{flex:1;padding:4px;overflow:auto;word-break:break-word;display:flex;flex-direction:column;gap:6px}#lst,form,#pgFileLst,#ghFileLst{display:flex;flex-wrap:wrap;gap:6px;width:100%}#lst,#pgFileLst,#ghFileLst{flex-direction:column}#lst.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px}#lst>div,#pgFileLst>div,#ghFileLst>div{padding:6px 4px;cursor:pointer;width:100%;user-select:none}.sub{font-size:11px;opacity:.85;padding:2px 6px}[hidden]{display:none!important}</style></head><body>
-<header><input id="q" type="search" placeholder="Cari..."><button type="button" data-act="grid" title="Grid">#</button><button id="srt" type="button" data-act="sort" title="Urut">^</button><button type="button" data-act="reload" title="Muat Ulang">↻</button><button type="button" data-act="add" title="Baru">+</button></header><div id="msg" class="sub">READY</div><main><div id="lst"></div><form id="frm" hidden onsubmit="return false"></form><input id="impF" type="file" hidden></main><footer><button id="bFBack" type="button" data-act="back" title="Kembali" hidden>&lt;</button><select id="st"></select><button id="bSync" type="button" data-act="sync" title="Muat">↓</button><button id="bDelFlt" type="button" data-act="delFlt" title="Hapus">×</button><button id="sv" type="button" class="u" data-act="svF" hidden>✓</button><button id="dp" type="button" class="u" data-act="dupF" hidden>⧉</button><button id="bFDir" type="button" class="u" data-act="dirF" title="Folder" hidden>📁</button><button id="opn" type="button" class="u" data-act="openF" hidden>↗</button><button id="dl" type="button" class="u" data-act="delF" hidden>×</button></footer><script>(()=>{'use strict';
-const $=i=>document.getElementById(i),DB='gas_db.json',IDB_N='cg30_ssot',CF='https://api.cloudflare.com/client/v4',GH='https://api.github.com',[DRV,UPL,SCR,SHT]=['https://www.googleapis.com/drive/v3/files','https://www.googleapis.com/upload/drive/v3/files','https://script.googleapis.com/v1/projects','https://sheets.googleapis.com/v4/spreadsheets'],SCP='https://www.googleapis.com/auth/drive\nhttps://www.googleapis.com/auth/spreadsheets\nhttps://www.googleapis.com/auth/script.projects',PX_WK='cf-cors-proxy',PX_JS='export default{async fetch(r){if(r.method==="OPTIONS")return new Response(null,{headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Methods":"GET,POST,PUT,PATCH,DELETE,OPTIONS","Access-Control-Allow-Headers":"*"}});const u=new URL(r.url),p=u.pathname.replace(/^\\/client\\/v4/,""),h=new Headers(r.headers);h.delete("host");const res=await fetch("https://api.cloudflare.com/client/v4"+p+u.search,{method:r.method,headers:h,body:["GET","HEAD"].includes(r.method)?null:r.body}),oh=new Headers(res.headers);oh.set("Access-Control-Allow-Origin","*");return new Response(res.body,{status:res.status,headers:oh});}}';
-const defP=(n='')=>({id:'p1',n,accId:'',token:'',sub:'',proxy:'',gTok:'',ghTok:'',ghUser:'',dbId:'',scriptId:'',ssId:'',binds:{},v:0,prev:0,since:''}),S={db:{cur:'p1',profs:[],vfs:{},del:[]},d:{pages:[],workers:[],d1:[],scripts:[],spreadsheets:[],repos:[]},u:{tb:'profil',idx:-1,mode:0,sDir:0,grid:0,cfm:0,cfmFlt:0,cfmFile:0,lock:false,cfg:'IDB',lim:25,fKey:'',fEdit:0,pgOld:true,ghSha:{},ghFSha:'',req:0,src:''}};
-const IDB={_d:null,open:()=>IDB._d?Promise.resolve(IDB._d):new Promise((ok,no)=>{const r=indexedDB.open(IDB_N,1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>(IDB._d=r.result,ok(r.result));r.onerror=()=>no(r.error);}),get:async k=>{const d=await IDB.open();return new Promise(ok=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null);});},put:async(k,v)=>{const d=await IDB.open();return new Promise(ok=>{const tx=d.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=()=>ok(true);tx.onerror=()=>ok(false);});}};
-const saveIdb=()=>IDB.put('state',{db:{cur:S.db.cur,profs:S.db.profs.map(({token,gTok,ghTok,...x})=>x),vfs:S.db.vfs,del:S.db.del.slice(-200)},d:S.d}).catch(()=>{});
-const P=()=>S.db.profs.find(x=>x.id===S.db.cur)||S.db.profs[0]||defP(),hasCf=(p=P())=>!!String(p.token||'').trim(),hasGs=(p=P())=>!!String(p.gTok||'').trim(),hasGh=(p=P())=>!!String(p.ghTok||'').trim(),say=m=>$('msg')&&($('msg').textContent=m),openExt=u=>/^https:\/\//.test(u)&&window.open(u,'_blank','noopener,noreferrer');
-const rstCfm=()=>{S.u.cfm=S.u.cfmFlt=S.u.cfmFile=0;if($('bDelFlt')){$('bDelFlt').textContent='×';$('bDelFlt').classList.remove('u');}if($('dl')){$('dl').textContent='×';$('dl').classList.add('u');}if($('bFDl')){$('bFDl').textContent='×';$('bFDl').classList.remove('u');}if($('bGDl')){$('bGDl').textContent='×';$('bGDl').classList.remove('u');}};
-const PIPE=async(l,f)=>{if(S.u.lock)return;S.u.lock=true;document.querySelectorAll('button,select').forEach(e=>e.disabled=true);rstCfm();if(l)say(l);try{return await f();}catch(e){say('ERR: '+(e?.message||String(e)));}finally{S.u.lock=false;document.querySelectorAll('button,select').forEach(e=>e.disabled=false);}};
-const REQ=async(url,tok,tag,o={},ms=20000)=>{const t=String(tok||'').trim();if(!t)throw new Error(`${tag} TOKEN KOSONG`);const h={Authorization:`Bearer ${t}`,...(o.headers||{})};if(o.body&&typeof o.body==='string'&&!h['Content-Type'])h['Content-Type']='application/json';const r=await fetch(url,{...o,headers:h,signal:AbortSignal.timeout(ms)});if(o.raw){if(!r.ok)throw new Error(`HTTP ${r.status}`);return r.text();}if(r.status===204)return{};const j=await r.json().catch(()=>({}));if(!r.ok||j.success===false)throw new Error(j?.errors?.[0]?.message||j?.error?.message||j?.message||`HTTP ${r.status}`);return j;};
-const baseCf=(p=P())=>{const px=String(p.proxy||'').trim().replace(/\/+$/,'');if(px)return/^https?:\/\//i.test(px)?px:`https://${px}`;const s=String(p.sub||'').trim().replace(/^https?:\/\/[^.]+\./i,'').replace(/\.workers\.dev.*$/i,'');return s?`https://${PX_WK}.${s}.workers.dev`:CF;};
-const reqCf=async(ep,o={},p=P())=>{const r=await REQ(`${baseCf(p)}${ep}`,p.token,'CF',o);return o.raw?r:r.result;};
-const api=async(path,o={},p=P())=>{let a=String(p.accId||'').trim();if(!a){a=(await reqCf('/accounts',{},p)||[])[0]?.id||'';if(!a)throw new Error('AKUN CF KOSONG');p.accId=a;}return reqCf(`/accounts/${encodeURIComponent(a)}${path}`,o,p);};
-const gApi=(u,o={},p=P())=>REQ(u,p.gTok,'GOOGLE',o,15000);
-const ghApi=(ep,o={},p=P())=>REQ(`${GH}${ep}`,p.ghTok,'GITHUB',{...o,headers:{Accept:'application/vnd.github+json',...(o.headers||{})}});
-const sha256_32=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b instanceof ArrayBuffer?b:await b.arrayBuffer()))).map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,32);
-const b2b64=b=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(String(fr.result||'').split(',')[1]||'');fr.readAsDataURL(b);});
-const t2b64=s=>{const u=new TextEncoder().encode(String(s??''));let b='';for(let i=0;i<u.length;i++)b+=String.fromCharCode(u[i]);return btoa(b);};
-const b642t=s=>{const b=atob(String(s||'').replace(/\s+/g,'')),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new TextDecoder().decode(u);};
-const C={
-  accList:(p=P())=>reqCf('/accounts',{},p).then(r=>r||[]),
-  subGet:(p=P())=>api('/workers/subdomain',{},p).then(r=>r?.subdomain||''),
-  pgList:()=>api('/pages/projects').then(r=>r||[]),
-  pgGet:n=>api(`/pages/projects/${encodeURIComponent(n)}`),
-  pgDepGet:(n,id)=>api(`/pages/projects/${encodeURIComponent(n)}/deployments/${encodeURIComponent(id)}`),
-  pgAdd:(n,b='main')=>api('/pages/projects',{method:'POST',body:JSON.stringify({name:n,production_branch:b||'main'})}),
-  pgPatch:(n,b)=>api(`/pages/projects/${encodeURIComponent(n)}`,{method:'PATCH',body:JSON.stringify(b)}),
-  pgDel:n=>api(`/pages/projects/${encodeURIComponent(n)}`,{method:'DELETE'}),
-  pgDeploy:async(n,files,branch='main')=>{
-    const jwt=(await api(`/pages/projects/${encodeURIComponent(n)}/upload-token`))?.jwt;
-    if(!jwt)throw new Error('UPLOAD TOKEN GAGAL');
-    const mf={},assets={},hashes=[];
-    for(const f of files){
-      const rel=f.path.replace(/^\/+/,''),bl=f.blob instanceof Blob?f.blob:new Blob([f.blob],{type:'text/html'}),h=await sha256_32(bl);
-      mf[`/${rel}`]=h;hashes.push(h);
-      assets[h]={key:h,value:await b2b64(bl),metadata:{contentType:bl.type||'text/html'},base64:true};
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>cloudgasgitv23</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; background: #000; color: #fff; font: 13px monospace; border: none; border-radius: 0 !important; }
+  body { display: flex; flex-direction: column; min-height: 100dvh; }
+  header, footer { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; position: sticky; top: 0; z-index: 2; }
+  footer { top: auto; bottom: 0; margin-top: auto; }
+  input, select, button, textarea { border: 1px solid #fff; padding: 6px 8px; flex: 1 1 auto; min-width: 0; max-width: 100%; outline: none; }
+  button, select { cursor: pointer; }
+  button:disabled, select:disabled, input:disabled, textarea:disabled { opacity: .35; }
+  #st, #q { flex: 3 1 90px; }
+  textarea { min-height: 160px; width: 100%; }
+  button:active, .u { background: #fff; color: #000; }
+  main { flex: 1; padding: 4px; overflow: auto; word-break: break-word; display: flex; flex-direction: column; gap: 6px; }
+  #lst, form, #pgFileLst, #ghFileLst { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+  #lst, #pgFileLst, #ghFileLst { flex-direction: column; }
+  #lst.g { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 8px; }
+  #lst > div, #pgFileLst > div, #ghFileLst > div { padding: 6px 4px; cursor: pointer; width: 100%; user-select: none; }
+  .sub { font-size: 11px; opacity: .85; padding: 2px 6px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <input id="q" type="search" placeholder="Cari...">
+  <button type="button" data-act="grid" title="Grid">#</button>
+  <button id="srt" type="button" data-act="sort" title="Urut">^</button>
+  <button type="button" data-act="reload" title="Muat Ulang">↻</button>
+  <button type="button" data-act="add" title="Baru">+</button>
+</header>
+<div id="msg" class="sub">READY</div>
+<main>
+  <div id="lst"></div>
+  <form id="frm" hidden onsubmit="return false"></form>
+  <input id="impF" type="file" hidden>
+</main>
+<footer>
+  <button id="bFBack" type="button" data-act="back" title="Kembali" hidden>&lt;</button>
+  <select id="st"></select>
+  <button id="bSync" type="button" data-act="sync" title="Muat">↓</button>
+  <button id="bDelFlt" type="button" data-act="delFlt" title="Hapus">×</button>
+  <button id="sv" type="button" class="u" data-act="svF" hidden>✓</button>
+  <button id="dp" type="button" class="u" data-act="dupF" hidden>⧉</button>
+  <button id="bFDir" type="button" class="u" data-act="dirF" title="Folder" hidden>📁</button>
+  <button id="opn" type="button" class="u" data-act="openF" hidden>↗</button>
+  <button id="dl" type="button" class="u" data-act="delF" hidden>×</button>
+</footer>
+
+<script>
+(() => {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const DB_FILE = 'gas_db.json';
+  const IDB_NAME = 'cg30_ssot';
+  const BATCH_SIZE = 25;
+  const URLS = {
+    CF: 'https://api.cloudflare.com/client/v4',
+    GH: 'https://api.github.com',
+    DRV: 'https://www.googleapis.com/drive/v3/files',
+    UPL: 'https://www.googleapis.com/upload/drive/v3/files',
+    SCR: 'https://script.googleapis.com/v1/projects',
+    SHT: 'https://sheets.googleapis.com/v4/spreadsheets'
+  };
+  const GAS_SCOPES = 'https://www.googleapis.com/auth/drive\nhttps://www.googleapis.com/auth/spreadsheets\nhttps://www.googleapis.com/auth/script.projects';
+  const PROXY_WK_NAME = 'cf-cors-proxy';
+  const PROXY_WK_CODE = 'export default{async fetch(r){if(r.method==="OPTIONS")return new Response(null,{headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Methods":"GET,POST,PUT,PATCH,DELETE,OPTIONS","Access-Control-Allow-Headers":"*"}});const u=new URL(r.url),p=u.pathname.replace(/^\\/client\\/v4/,""),h=new Headers(r.headers);h.delete("host");const res=await fetch("https://api.cloudflare.com/client/v4"+p+u.search,{method:r.method,headers:h,body:["GET","HEAD"].includes(r.method)?null:r.body}),oh=new Headers(res.headers);oh.set("Access-Control-Allow-Origin","*");return new Response(res.body,{status:res.status,headers:oh});}}';
+
+  const defaultProfile = (n = '') => ({
+    id: 'p1', n, accId: '', token: '', sub: '', proxy: '',
+    gTok: '', ghTok: '', ghUser: '', dbId: '', scriptId: '', ssId: '',
+    binds: {}, v: 0, prev: 0, since: ''
+  });
+
+  const STATE = {
+    db: { cur: 'p1', profs: [], vfs: {}, del: [] },
+    data: { pages: [], workers: [], d1: [], scripts: [], spreadsheets: [], repos: [] },
+    ui: {
+      tb: 'profil', idx: -1, mode: 0, sDir: 0, grid: 0,
+      cfm: 0, cfmFlt: 0, cfmFile: 0, lock: false, cfg: 'IDB',
+      lim: BATCH_SIZE, fKey: '', fEdit: 0, pgOld: true, ghOld: true, ghSha: {}, ghFSha: '', req: 0, dupSrc: null
     }
-    const miss=(await REQ(`${baseCf()}/pages/assets/check-missing`,jwt,'JWT',{method:'POST',body:JSON.stringify({hashes})}))?.result||hashes;
-    if(miss.length)await REQ(`${baseCf()}/pages/assets/upload`,jwt,'JWT',{method:'POST',body:JSON.stringify(miss.map(h=>assets[h]).filter(Boolean))});
-    await REQ(`${baseCf()}/pages/assets/upsert-hashes`,jwt,'JWT',{method:'POST',body:JSON.stringify({hashes})});
-    const fd=new FormData();fd.append('manifest',JSON.stringify(mf));fd.append('branch',branch||'main');
-    return api(`/pages/projects/${encodeURIComponent(n)}/deployments`,{method:'POST',body:fd});
-  },
-  pgWait:async(n,id)=>{for(let i=0;i<24;i++){const d=await C.pgDepGet(n,id).catch(()=>null),st=d?.latest_stage?.status;if(st==='success'||st==='failure')return d;await new Promise(r=>setTimeout(r,1500));}return null;},
-  wkList:()=>api('/workers/scripts').then(r=>r||[]),
-  wkGet:async n=>{const t=await api(`/workers/scripts/${encodeURIComponent(n)}`,{raw:true}),m=t.match(/Content-Disposition:\s*form-data;\s*name="[^"]+"\r?\n(?:[^\r\n]+\r?\n)*\r?\n([\s\S]*?)\r?\n--/i);return m?m[1]:t;},
-  wkPut:(n,code,d1,svc)=>{const fd=new FormData(),b=[...(d1?[{name:'DB',type:'d1',id:d1}]:[]),...(svc?[{name:'PAGES',type:'service',service:svc}]:[])];fd.append('metadata',new Blob([JSON.stringify({main_module:'worker.js',compatibility_date:'2026-01-01',bindings:b})],{type:'application/json'}));fd.append('worker.js',new Blob([code||'export default{async fetch(){return new Response("OK")}}'],{type:'application/javascript+module'}),'worker.js');return api(`/workers/scripts/${encodeURIComponent(n)}`,{method:'PUT',body:fd});},
-  wkDel:n=>api(`/workers/scripts/${encodeURIComponent(n)}`,{method:'DELETE'}),
-  d1List:()=>api('/d1/database').then(r=>r||[]),
-  d1Add:n=>api('/d1/database',{method:'POST',body:JSON.stringify({name:n})}),
-  d1Del:id=>api(`/d1/database/${encodeURIComponent(id)}`,{method:'DELETE'}),
-  d1Sql:(id,sql)=>api(`/d1/database/${encodeURIComponent(id)}/query`,{method:'POST',body:JSON.stringify({sql})})
-};
-const H={
-  user:(p=P())=>ghApi('/user',{},p).then(r=>r?.login||''),
-  list:()=>ghApi('/user/repos?per_page=100&sort=updated').then(r=>Array.isArray(r)?r:[]),
-  add:(n,priv=false)=>ghApi('/user/repos',{method:'POST',body:JSON.stringify({name:n,private:!!priv,auto_init:true})}),
-  del:full=>ghApi(`/repos/${full}`,{method:'DELETE'}),
-  tree:async(full,br)=>{const r=await ghApi(`/repos/${full}/git/trees/${encodeURIComponent(br)}?recursive=1`).catch(()=>null);return(r?.tree||[]).filter(x=>x.type==='blob');},
-  get:(full,path,br)=>ghApi(`/repos/${full}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(br)}`),
-  put:(full,path,txt,br,sha='')=>ghApi(`/repos/${full}/contents/${path.split('/').map(encodeURIComponent).join('/')}`,{method:'PUT',body:JSON.stringify({message:`sync ${path}`,content:t2b64(txt),branch:br,...(sha?{sha}:{})})}),
-  rm:(full,path,br,sha)=>ghApi(`/repos/${full}/contents/${path.split('/').map(encodeURIComponent).join('/')}`,{method:'DELETE',body:JSON.stringify({message:`del ${path}`,sha,branch:br})}),
-  pages:(full,on,br='main')=>ghApi(`/repos/${full}/pages`,{method:on?'POST':'DELETE',...(on?{body:JSON.stringify({source:{branch:br,path:'/'}})}:{})}),
-  pagesUrl:it=>{const own=it?.owner?.login||String(it?.full_name||'').split('/')[0],nm=String(it?.name||'');return nm.toLowerCase()===`${own.toLowerCase()}.github.io`?`https://${nm}`:`https://${own}.github.io/${encodeURIComponent(nm)}/`;}
-};
-const G={
-  q:q=>gApi(`${DRV}?q=${encodeURIComponent(q)}&fields=files(id,name,parents)&pageSize=100`),
-  list:async m=>(await G.q(`mimeType='${m}' and trashed=false`)).files||[],
-  patch:(i,b)=>gApi(`${DRV}/${encodeURIComponent(i)}`,{method:'PATCH',body:JSON.stringify(b)}),
-  gsGet:i=>gApi(`${SCR}/${encodeURIComponent(i)}/content`).then(j=>((j.files||[]).find(x=>x.name==='Code')||(j.files||[])[0])?.source||''),
-  gsPut:async(i,c)=>{const j0=await gApi(`${SCR}/${encodeURIComponent(i)}/content`).catch(()=>({files:[]})),f=(j0.files||[]).map(x=>x.name==='Code'?{...x,source:c}:x);if(!f.some(x=>x.name==='Code'))f.unshift({name:'Code',type:'SERVER_JS',source:c});if(!f.some(x=>x.name==='appsscript'))f.push({name:'appsscript',type:'JSON',source:'{"timeZone":"Asia/Jakarta","exceptionLogging":"STACKDRIVER"}'});return gApi(`${SCR}/${encodeURIComponent(i)}/content`,{method:'PUT',body:JSON.stringify({files:f})});},
-  dbId:async(p=P())=>{if(p.dbId){const r=await gApi(`${DRV}/${encodeURIComponent(p.dbId)}?fields=id,trashed`,{},p).catch(()=>null);if(!r||r.trashed)p.dbId='';}return p.dbId||(p.dbId=(await G.q(`name='${DB}' and mimeType='application/json' and trashed=false`)).files?.[0]?.id||(await gApi(DRV,{method:'POST',body:JSON.stringify({name:DB,mimeType:'application/json'})},p)).id,p.dbId);}
-};
-const applySsot=(j,p=P())=>{const dels=new Set([...S.db.del,...(Array.isArray(j?.del)?j.del:[])]);S.db.del=[...dels].slice(-200);if(Array.isArray(j?.profs))j.profs.forEach(x=>{if(!x?.id||dels.has(x.id))return;const k=S.db.profs.findIndex(o=>o.id===x.id);if(k>=0&&(S.db.profs[k].v||0)>(x.v||0))return;const m={...defP(x.n),...(k>=0?S.db.profs[k]:{}),...x,token:k>=0?S.db.profs[k].token:'',gTok:k>=0?S.db.profs[k].gTok:'',ghTok:k>=0?S.db.profs[k].ghTok:''};k>=0?(S.db.profs[k]=m):S.db.profs.push(m);});S.db.profs=S.db.profs.filter(x=>!dels.has(x.id));if(j?.vfs&&typeof j.vfs==='object')Object.assign(S.db.vfs,j.vfs);if(!S.db.profs.some(x=>x.id===S.db.cur))S.db.cur=S.db.profs[0]?.id||'';p.since=j?.since||new Date().toISOString();};
-const syncPull=async(p=P())=>{if(hasCf(p)){try{if(!S.d.d1.length)S.d.d1=await C.d1List().catch(()=>[]);const id=S.d.d1[0]?.uuid;if(id){await C.d1Sql(id,'CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT,u TEXT);');const r=await C.d1Sql(id,"SELECT v FROM kv WHERE k='ssot' LIMIT 1;"),raw=r?.[0]?.results?.[0]?.v;if(raw)applySsot(JSON.parse(raw),p);await saveIdb();return'D1';}}catch{}}if(hasGs(p)){const i=await G.dbId(p),raw=await gApi(`${DRV}/${encodeURIComponent(i)}?alt=media`,{raw:true},p);if(raw)applySsot(JSON.parse(raw),p);await saveIdb();return'GAS';}throw new Error('D1/GAS KOSONG');};
-const syncPush=async(p=P())=>{const now=new Date().toISOString();p.since=now;const pay=JSON.stringify({cur:S.db.cur,profs:S.db.profs.map(({token,gTok,ghTok,...x})=>x),vfs:S.db.vfs,del:S.db.del.slice(-200),since:now}),out=[];if(hasCf(p)){try{if(!S.d.d1.length)S.d.d1=await C.d1List().catch(()=>[]);const id=S.d.d1[0]?.uuid;if(id){await C.d1Sql(id,'CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT,u TEXT);');await C.d1Sql(id,`INSERT OR REPLACE INTO kv(k,v,u) VALUES('ssot','${pay.replace(/'/g,"''")}','${now}');`);out.push('D1');}}catch{}}if(hasGs(p)){try{const i=await G.dbId(p);await gApi(`${UPL}/${encodeURIComponent(i)}?uploadType=media`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:pay},p);out.push('GAS');}catch{}}await saveIdb();if(!out.length)throw new Error('SYNC GAGAL');return out.join('+');};
-const gb=(t,id)=>P().binds?.[`${t}:${id}`]||{},sb=(t,id,v)=>{const p=P();p.binds=p.binds||{};p.binds[`${t}:${id}`]=v;p.prev=p.v||0;p.v=p.prev+1;};
-const loadAll=async()=>{const p=P(),j=[];if(hasCf(p))j.push(C.pgList().then(r=>S.d.pages=r).catch(()=>{}),C.wkList().then(r=>S.d.workers=r).catch(()=>{}),C.d1List().then(r=>S.d.d1=r).catch(()=>{}));if(hasGs(p))j.push(G.list('application/vnd.google-apps.script').then(r=>S.d.scripts=r).catch(()=>{}),G.list('application/vnd.google-apps.spreadsheet').then(r=>S.d.spreadsheets=r).catch(()=>{}));if(hasGh(p))j.push(H.list().then(r=>S.d.repos=r).catch(()=>{}));await Promise.all(j);await saveIdb();};
-const bSheet=(x,a=S.d.spreadsheets)=>a.find(y=>(x?.parents||[]).includes(y.id)),bSheetName=(x,a)=>bSheet(x,a)?.name||'',opt=(lbl,arr,vk,tk)=>[{v:'',t:`-- ${lbl} --`},...arr.map(x=>({v:x[vk],t:x[tk]}))];
-const listOf=(tb=S.u.tb)=>tb==='profil'?S.db.profs:tb==='github'?S.d.repos:(S.d[tb]||[]);
-const vfsKey=n=>`${P().accId||'default'}:${n}`,vfsOf=n=>(S.db.vfs[vfsKey(n)]=S.db.vfs[vfsKey(n)]||{});
-const fetchLiveFile=async(proj,rel)=>{const base=`https://${proj.subdomain||`${proj.name}.pages.dev`}/${rel.replace(/^\/+/,'')}`;try{const r=await fetch(base,{signal:AbortSignal.timeout(12000)});if(r.ok)return await r.text();}catch{}const px=baseCf();if(px!==CF){const r=await fetch(`${px}/${base}`,{signal:AbortSignal.timeout(12000)}).catch(()=>null);if(r?.ok)return await r.text();}return'';};
-const syncCloudFiles=async proj=>{if(!proj?.name)return;const det=await C.pgGet(proj.name).catch(()=>proj),depId=det?.canonical_deployment?.id||det?.latest_deployment?.id;if(!depId)return;const dep=await C.pgDepGet(proj.name,depId).catch(()=>null),raw=dep?.files||dep?.manifest||[];const files=Array.isArray(raw)?raw:(raw&&typeof raw==='object'?Object.keys(raw):[]);if(!files.length)return;const st=vfsOf(proj.name),cloud=new Set(files.map(f=>String(f).replace(/^\/+/,'')));cloud.forEach(k=>{if(!(k in st))st[k]=null;});Object.keys(st).forEach(k=>{if(st[k]===null&&!cloud.has(k))delete st[k];});};
-const buildTasks=async proj=>{const st=vfsOf(proj.name),tasks=[];for(const[k,v]of Object.entries(st)){const txt=v===null?(st[k]=await fetchLiveFile(proj,k)):v;tasks.push({path:`/${k}`,blob:new Blob([txt],{type:'text/html'})});}return tasks;};
-const keepOld=(st,k,val)=>{if(!S.u.pgOld||!(k in st))return;let b=`${k}_old`,i=1;while(b in st)b=`${k}_old${i++}`;st[b]=val;};
-const commitVfs=async(n,tgt,body,oldKey='')=>{const st=vfsOf(n),proj=S.d.pages.find(x=>x.name===n);if(S.u.pgOld){if(oldKey&&oldKey!==tgt&&oldKey in st){const prev=st[oldKey]===null&&proj?await fetchLiveFile(proj,oldKey):st[oldKey];if(prev!=null)keepOld(st,oldKey,prev);delete st[oldKey];}else if(tgt in st){const prev=st[tgt]===null&&proj?await fetchLiveFile(proj,tgt):st[tgt];if(prev!=null&&prev!==body)keepOld(st,tgt,prev);}}else if(oldKey&&oldKey!==tgt)delete st[oldKey];st[tgt]=body;};
-const togFileCrud=v=>{S.u.fEdit=v?1:0;rstCfm();['pgNam','pgWk','pgD1','pgGs','pgGh','pgFileLst'].forEach(i=>$(i)&&($(i).hidden=!!v));['pgBr','pgFName','pgHtml','bFBack2','bFSv','bFDl','bFCl','bFCp','bFPs','bFImp','bFExp'].forEach(i=>$(i)&&($(i).hidden=!v));if($('bFDl')&&!S.u.fKey)$('bFDl').hidden=true;if($('bFDir'))$('bFDir').hidden=!(S.u.mode===1&&S.u.tb==='pages');};
-const rnFileLst=n=>{const box=$('pgFileLst');if(!box)return;const st=n?vfsOf(n):{},keys=Object.keys(st).sort();box.replaceChildren(...(keys.length?keys.map(k=>el('div',{className:k===S.u.fKey?'u':'',textContent:`${k} [${st[k]===null?'CLOUD':`${st[k].length}B`}]`,onclick:()=>opFile(k)})):[el('div',{className:'sub',textContent:'KOSONG'})]));};
-const opFile=async k=>{S.u.fKey=k;const n=$('pgNam')?.value.trim(),proj=S.d.pages.find(x=>x.name===n),st=n?vfsOf(n):{};togFileCrud(true);if($('pgFName'))$('pgFName').value=k||'index.html';if($('pgHtml')){if(k&&st[k]===null&&proj){say('UNDUH FILE...');st[k]=await fetchLiveFile(proj,k);say('OK');}$('pgHtml').value=k?(st[k]??''):'';}rnFileLst(n);};
-const togGhCrud=v=>{S.u.fEdit=v?1:0;rstCfm();['ghNam','ghPriv','ghGhp','ghPg','ghWk','ghFileLst'].forEach(i=>$(i)&&($(i).hidden=!!v));['ghBr','ghFName','ghCode','bGBack','bGSv','bGDl','bGCl','bGCp','bGPs','bGImp','bGExp'].forEach(i=>$(i)&&($(i).hidden=!v));if($('bGDl')&&!S.u.fKey)$('bGDl').hidden=true;if($('bFDir'))$('bFDir').hidden=!(S.u.mode===1&&S.u.tb==='github'&&S.u.idx>=0);};
-const rnGhLst=()=>{const box=$('ghFileLst');if(!box)return;const keys=Object.keys(S.u.ghSha).sort();box.replaceChildren(...(keys.length?keys.map(k=>el('div',{className:k===S.u.fKey?'u':'',textContent:k,onclick:()=>opGhFile(k)})):[el('div',{className:'sub',textContent:'KOSONG'})]));};
-const opGhFile=async k=>{S.u.fKey=k;const it=S.u.idx>=0?S.d.repos[S.u.idx]:null,br=$('ghBr')?.value.trim()||it?.default_branch||'main';togGhCrud(true);if($('ghFName'))$('ghFName').value=k||'README.md';S.u.ghFSha=k?(S.u.ghSha[k]||''):'';if($('ghCode')){$('ghCode').value='';if(k&&it){const tok=++S.u.req;say('UNDUH GITHUB...');const j=await H.get(it.full_name,k,br).catch(()=>null);if(S.u.mode===1&&S.u.req===tok&&$('ghCode')){S.u.ghFSha=j?.sha||S.u.ghFSha;$('ghCode').value=j?.content?b642t(j.content):'';say('OK');}}}rnGhLst();};
-const SC={
-  profil:{
-    lbl:'PROFIL',
-    rows:()=>S.db.profs.map((x,i)=>({i,c:[x.n,hasCf(x)||hasGs(x)||hasGh(x)?'OK':S.u.cfg]})),
-    fields:it=>[{id:'pNam',ph:'Nama',val:it?.n||'',req:true},{id:'pTok',t:'password',ph:'Cloudflare API Token...',val:it?.token||''},{id:'pPrx',ph:'URL Worker Proxy (cf-cors-proxy.xxx.workers.dev)',val:it?.proxy||(it?.sub?`https://${PX_WK}.${it.sub}.workers.dev`:'')},{id:'pGTok',t:'password',ph:'Google OAuth Token (GAS/Sheets)...',val:it?.gTok||''},{id:'pGhTok',t:'password',ph:'GitHub PAT Token (repo)...',val:it?.ghTok||''},{id:'pAct',t:'tog',txt:'●',tip:'Aktif',val:!it||it.id===S.db.cur}],
-    acts:()=>[{txt:'WORKER',fn:()=>{cp(PX_JS);say(`SKRIP ${PX_WK} DISALIN`);}},{txt:'SCOPES',fn:()=>{cp(SCP);say('SCOPES GAS DISALIN');}},{txt:'OAUTH',fn:()=>openExt('https://developers.google.com/oauthplayground')},{txt:'PULL',fn:()=>PIPE('PULL',async()=>{const s=await syncPull();sync();rn();say(`PULL ${s}`);})},{txt:'PUSH',fn:()=>PIPE('PUSH',async()=>{const s=await syncPush();say(`PUSH ${s}`);})},{txt:'IMP',act:'impForm'},{txt:'CFG',act:'expCfg'}],
-    load:async f=>{if(f&&(hasCf(f)||hasGs(f)))await syncPull(f).catch(()=>{});},
-    save:async v=>{const o=S.u.idx>=0?S.db.profs[S.u.idx]:null,px=v.pPrx.trim().replace(/\/+$/,''),mSub=px.match(/^(?:https?:\/\/)?[^.]+\.([^.]+)\.workers\.dev/i),sub=mSub?mSub[1]:(o?.sub||''),probe={accId:o?.accId||'',token:v.pTok,proxy:px,sub},acc=v.pTok?(probe.accId||(await C.accList(probe).catch(()=>[]))[0]?.id||''):(o?.accId||''),sub2=sub||(v.pTok&&acc?await C.subGet({...probe,accId:acc}).catch(()=>''):''),ghUser=v.pGhTok?(o?.ghUser||await H.user({...defP(),ghTok:v.pGhTok}).catch(()=>'')):(o?.ghUser||''),pv=o?.v||0,ob={...defP(),...o,id:o?.id||'p'+Date.now().toString(36),n:v.pNam,accId:acc,token:v.pTok,proxy:px,sub:sub2,gTok:v.pGTok,ghTok:v.pGhTok,ghUser,prev:pv,v:pv+1};o?(S.db.profs[S.u.idx]=ob):S.db.profs.push(ob);if(v.pAct||!S.db.cur)S.db.cur=ob.id;await syncPush().catch(()=>{});},
-    del:async(i,sd=true)=>{const rm=S.db.profs[i];if(rm?.id)S.db.del.push(rm.id);S.db.profs.splice(i,1);if(!S.db.profs.some(p=>p.id===S.db.cur))S.db.cur=S.db.profs[0]?.id||'';await saveIdb();if(sd)await syncPush().catch(()=>{});}
-  },
-  pages:{
-    lbl:'PAGES',
-    rows:()=>S.d.pages.map((x,i)=>({i,c:[x.name,gb('pg',x.name).wk||'']})),
-    fields:it=>{const b=it?gb('pg',it.name):{};return[{id:'pgNam',ph:'Nama Project (slug)',val:it?.name||'',req:true,ro:!!it},{id:'pgWk',t:'sel',opts:opt('WORKER',S.d.workers,'id','id'),val:b.wk||''},{id:'pgD1',t:'sel',opts:opt('D1',S.d.d1,'uuid','name'),val:b.d1||''},{id:'pgGs',t:'sel',opts:opt('SCRIPT',S.d.scripts,'id','name'),val:b.gs||''},{id:'pgGh',t:'sel',opts:opt('GITHUB',S.d.repos,'full_name','name'),val:b.gh||''},{id:'pgOld',t:'tog',txt:'OLD',tip:'Tidak Menimpa File Lama (_old)',val:S.u.pgOld},{id:'pgBr',ph:'Branch (mis. main)',val:it?.production_branch||b.br||'main'},{id:'pgFName',ph:'Path File (mis. index.html / assets/app.js)...',val:'index.html'},{id:'pgHtml',t:'ta',ph:'Isi HTML / teks...',val:''}];},
-    acts:()=>[{id:'bFBack2',txt:'<',tip:'Kembali',fn:()=>{S.u.fKey='';togFileCrud(false);rnFileLst($('pgNam')?.value.trim());}},{id:'bFSv',txt:'✓',tip:'Simpan File',cls:'u',fn:()=>PIPE('SIMPAN FILE',async()=>{const rawN=$('pgNam')?.value.trim(),n=(rawN||'draft').toLowerCase().replace(/[^a-z0-9-]/g,'-'),tgt=($('pgFName')?.value||'').trim().replace(/^\/+|\/+$/g,'');if(!tgt)throw new Error('PATH KOSONG');if(!$('pgNam')?.value.trim())$('pgNam').value=n;await commitVfs(n,tgt,$('pgHtml')?.value??'',S.u.fKey);S.u.fKey='';togFileCrud(false);rnFileLst(n);say(`FILE ${tgt} DISIMPAN${S.u.pgOld?' (OLD)':''} - KLIK ✓ FOOTER UNTUK DEPLOY`);})},{id:'bFDl',txt:'×',tip:'Hapus File',fn:()=>!S.u.cfmFile?(S.u.cfmFile=1,$('bFDl').textContent='?',$('bFDl').classList.add('u')):PIPE('HAPUS FILE',async()=>{const n=$('pgNam')?.value.trim(),k=S.u.fKey;if(!n||!k)return;delete vfsOf(n)[k];S.u.fKey='';togFileCrud(false);rnFileLst(n);const proj=S.d.pages.find(x=>x.name===n),tasks=proj?await buildTasks(proj):[];if(proj&&tasks.length){const r0=await C.pgDeploy(n,tasks,$('pgBr')?.value.trim()||'main');if(r0?.id)await C.pgWait(n,r0.id);}await syncPush().catch(()=>{});await loadAll();say('FILE DIHAPUS');})},{id:'bFImp',txt:'IMP',fn:()=>{$('impF').webkitdirectory=false;$('impF').multiple=true;$('impF').accept='*/*';$('impF').value='';$('impF').click();}},{id:'bFExp',txt:'EXP',fn:()=>PIPE('EXP',async()=>{const n=$('pgNam')?.value.trim(),st=n?vfsOf(n):{},keys=Object.keys(st);if(!keys.length)throw new Error('FILE KOSONG');const k=S.u.fKey&&st[S.u.fKey]!=null?S.u.fKey:keys[0],proj=S.d.pages.find(x=>x.name===n),txt=st[k]===null&&proj?await fetchLiveFile(proj,k):(st[k]??'');dl(k.split('/').pop()||'index.html',txt,'text/html');say('EXP OK');})}],
-    onOpen:async it=>{S.u.fKey='';const f=$('frm');if(f&&!$('pgFileLst'))f.insertBefore(el('div',{id:'pgFileLst'}),$('pgBr'));togFileCrud(false);rnFileLst(it?.name||'');if(it){say('MEMUAT FILE CLOUD...');await syncCloudFiles(it);rnFileLst(it.name);say('OK');}},
-    load:loadAll,
-    save:async v=>{S.u.pgOld=v.pgOld;const ex=S.u.idx>=0?S.d.pages[S.u.idx]:null,n=ex?ex.name:v.pgNam.toLowerCase().replace(/[^a-z0-9-]/g,'-'),br=v.pgBr||'main',proj=ex||await C.pgAdd(n,br);if(S.u.fEdit){const tgt=($('pgFName')?.value||'').trim().replace(/^\/+|\/+$/g,'');if(!tgt)throw new Error('PATH KOSONG');await commitVfs(n,tgt,$('pgHtml')?.value??'',S.u.fKey);}const cfg={},pb={};if(v.pgWk)cfg.services={API:{service:v.pgWk,environment:'production'}};if(v.pgD1)cfg.d1_databases={DB:{id:v.pgD1}};if(v.pgWk||v.pgD1)pb.deployment_configs={production:cfg};if(ex&&br!==(ex.production_branch||'main'))pb.production_branch=br;if(Object.keys(pb).length)await C.pgPatch(n,pb).catch(()=>{});sb('pg',n,{wk:v.pgWk,d1:v.pgD1,gs:v.pgGs,gh:v.pgGh,br});const tasks=await buildTasks(proj);let liveUrl='';if(tasks.length){const r0=await C.pgDeploy(n,tasks,br),res=(r0?.id?await C.pgWait(n,r0.id):null)||r0;if(res?.latest_stage?.status==='failure')throw new Error(`BUILD GAGAL (${res?.latest_stage?.name||''})`);liveUrl=proj?.subdomain?`https://${proj.subdomain}`:`https://${n}.pages.dev`;}await syncPush().catch(()=>{});await loadAll();return liveUrl?`LIVE @ ${br}: ${liveUrl}`:'OK';},
-    del:async(i,rl=true)=>{const t=S.d.pages[i];if(!t)return;delete S.db.vfs[vfsKey(t.name)];await C.pgDel(t.name);if(rl)await loadAll();}
-  },
-  github:{
-    lbl:'GITHUB',
-    rows:()=>S.d.repos.map((x,i)=>({i,c:[x.name,x.has_pages?'GHP':(x.private?'PRIV':(gb('gh',x.full_name).pg||''))]})),
-    fields:it=>{const b=it?gb('gh',it.full_name):{};return[{id:'ghNam',ph:'Nama Repo (slug)',val:it?.name||'',req:true,ro:!!it},{id:'ghPriv',t:'tog',txt:'PRIV',tip:'Private Repo',val:!!it?.private},{id:'ghGhp',t:'tog',txt:'GHP',tip:'Aktifkan GitHub Pages',val:!!it?.has_pages},{id:'ghPg',t:'sel',opts:opt('PAGES',S.d.pages,'name','name'),val:b.pg||''},{id:'ghWk',t:'sel',opts:opt('WORKER',S.d.workers,'id','id'),val:b.wk||''},{id:'ghBr',ph:'Branch (mis. main)',val:it?.default_branch||b.br||'main'},{id:'ghFName',ph:'Path File (mis. index.html / README.md)...',val:'README.md'},{id:'ghCode',t:'ta',ph:'Isi file repo...',val:''}];},
-    acts:it=>[{id:'bGBack',txt:'<',tip:'Kembali',fn:()=>{S.u.fKey='';togGhCrud(false);rnGhLst();}},{id:'bGSv',txt:'✓',tip:'Commit File',cls:'u',fn:()=>PIPE('COMMIT',async()=>{if(!it)throw new Error('SIMPAN REPO DULU');const path=($('ghFName')?.value||'').trim().replace(/^\/+|\/+$/g,''),br=$('ghBr')?.value.trim()||it.default_branch||'main',txt=$('ghCode')?.value??'';if(!path)throw new Error('PATH KOSONG');if(S.u.fKey&&S.u.fKey!==path&&S.u.ghSha[S.u.fKey]){await H.rm(it.full_name,S.u.fKey,br,S.u.ghSha[S.u.fKey]).catch(()=>{});delete S.u.ghSha[S.u.fKey];}const res=await H.put(it.full_name,path,txt,br,S.u.ghFSha||S.u.ghSha[path]||'');S.u.ghSha[path]=res?.content?.sha||'';S.u.fKey='';togGhCrud(false);rnGhLst();say(`COMMIT ${path} OK`);})},{id:'bGDl',txt:'×',tip:'Hapus File',fn:()=>!S.u.cfmFile?(S.u.cfmFile=1,$('bGDl').textContent='?',$('bGDl').classList.add('u')):PIPE('HAPUS FILE',async()=>{const k=S.u.fKey,br=$('ghBr')?.value.trim()||it?.default_branch||'main';if(!it||!k)return;const sha=S.u.ghFSha||S.u.ghSha[k]||(await H.get(it.full_name,k,br).catch(()=>null))?.sha;if(sha)await H.rm(it.full_name,k,br,sha);delete S.u.ghSha[k];S.u.fKey='';togGhCrud(false);rnGhLst();say('FILE DIHAPUS');})},{id:'bGImp',txt:'IMP',fn:()=>{$('impF').webkitdirectory=false;$('impF').multiple=true;$('impF').accept='*/*';$('impF').value='';$('impF').click();}},{id:'bGExp',txt:'EXP',fn:()=>PIPE('EXP',async()=>{const path=($('ghFName')?.value||'').trim()||'README.md';dl(path.split('/').pop()||'file.txt',$('ghCode')?.value??'','text/plain');say('EXP OK');})}],
-    onOpen:async it=>{S.u.fKey='';S.u.ghSha={};S.u.ghFSha='';const f=$('frm');if(f&&!$('ghFileLst'))f.insertBefore(el('div',{id:'ghFileLst'}),$('ghBr'));togGhCrud(false);rnGhLst();if(it){const tok=++S.u.req;say('MEMUAT TREE GITHUB...');const items=await H.tree(it.full_name,it.default_branch||'main');if(S.u.mode===1&&S.u.req===tok){items.forEach(x=>S.u.ghSha[x.path]=x.sha);rnGhLst();say('OK');}}},
-    load:loadAll,
-    save:async v=>{const ex=S.u.idx>=0?S.d.repos[S.u.idx]:null,n=ex?ex.name:v.ghNam.toLowerCase().replace(/[^a-z0-9._-]/g,'-'),repo=ex||await H.add(n,v.ghPriv),br=v.ghBr||repo.default_branch||'main';if(S.u.fEdit&&repo.full_name){const path=($('ghFName')?.value||'').trim().replace(/^\/+|\/+$/g,'');if(!path)throw new Error('PATH KOSONG');if(S.u.fKey&&S.u.fKey!==path&&S.u.ghSha[S.u.fKey])await H.rm(repo.full_name,S.u.fKey,br,S.u.ghSha[S.u.fKey]).catch(()=>{});await H.put(repo.full_name,path,$('ghCode')?.value??'',br,S.u.ghFSha||S.u.ghSha[path]||'');}if(repo.full_name&&!!ex?.has_pages!==v.ghGhp)await H.pages(repo.full_name,v.ghGhp,br).catch(()=>{});sb('gh',repo.full_name,{pg:v.ghPg,wk:v.ghWk,br});await syncPush().catch(()=>{});await loadAll();},
-    del:async(i,rl=true)=>{const t=S.d.repos[i];if(!t)return;await H.del(t.full_name);if(rl)await loadAll();}
-  },
-  workers:{
-    lbl:'WORKER',
-    rows:()=>S.d.workers.map((x,i)=>({i,c:[x.id,S.d.d1.find(d=>d.uuid===(x.d1||gb('wk',x.id).d1))?.name||'']})),
-    fields:it=>{const b=it?gb('wk',it.id):{};return[{id:'wkNam',ph:'Nama Worker (slug)',val:it?.id||'',req:true,ro:!!it},{id:'wkD1',t:'sel',opts:opt('D1',S.d.d1,'uuid','name'),val:it?.d1||b.d1||''},{id:'wkPg',t:'sel',opts:opt('PAGES',S.d.pages,'name','name'),val:b.pg||''},{id:'wkGs',t:'sel',opts:opt('SCRIPT',S.d.scripts,'id','name'),val:b.gs||''},{id:'wkCode',t:'ta',ph:'worker.js (ES Module)...',val:''}];},
-    acts:it=>[...(it?[{txt:'URL',fn:()=>{cp(`https://${encodeURIComponent(it.id)}.${P().sub||'workers'}.workers.dev`);say('OK');}},{txt:'ID',fn:()=>{cp(it.id);say('OK');}}]:[]),{txt:'EXP',act:'expF'},{txt:'IMP',act:'impForm'}],
-    onOpen:it=>{if(it){const tok=++S.u.req;C.wkGet(it.id).then(c=>{if(S.u.mode===1&&S.u.req===tok&&$('wkCode')){$('wkCode').value=c;say('OK');}}).catch(e=>{if(S.u.mode===1&&S.u.req===tok&&$('wkCode'))$('wkCode').value=`// ${e.message}`;});}},
-    load:async()=>{const p=P();if(hasCf(p)&&!p.sub)p.sub=await C.subGet(p).catch(()=>'');await loadAll();},
-    save:async v=>{const ex=S.u.idx>=0?S.d.workers[S.u.idx]:null,n=ex?ex.id:v.wkNam.toLowerCase().replace(/[^a-z0-9-]/g,'-');await C.wkPut(n,v.wkCode,v.wkD1,v.wkPg);sb('wk',n,{d1:v.wkD1,pg:v.wkPg,gs:v.wkGs});await syncPush().catch(()=>{});await loadAll();},
-    del:async(i,rl=true)=>{const t=S.d.workers[i];if(!t)return;await C.wkDel(t.id);if(rl)await loadAll();}
-  },
-  d1:{
-    lbl:'D1',
-    rows:()=>S.d.d1.map((x,i)=>({i,c:[x.name,gb('d1',x.uuid).wk||'']})),
-    fields:it=>{const b=it?gb('d1',it.uuid):{};return[{id:'d1Nam',ph:'Nama Database D1',val:it?.name||'',req:true,ro:!!it},{id:'d1Wk',t:'sel',opts:opt('WORKER',S.d.workers,'id','id'),val:b.wk||''},{id:'d1Pg',t:'sel',opts:opt('PAGES',S.d.pages,'name','name'),val:b.pg||''},{id:'d1Ss',t:'sel',opts:opt('SHEET',S.d.spreadsheets,'id','name'),val:b.ss||''},...(it?[{id:'d1Sql',t:'ta',ph:'SQL Query (SELECT/CREATE/INSERT)...',val:''}]:[])];},
-    acts:it=>it?[{txt:'SQL',cls:'u',fn:()=>PIPE('SQL',async()=>{const q=$('d1Sql')?.value.trim();if(!q)throw new Error('SQL KOSONG');const r=await C.d1Sql(it.uuid,q);$('d1Sql').value=JSON.stringify(r,null,2);say('OK');})},{txt:'UUID',fn:()=>{cp(it.uuid);say('OK');}}]:[],
-    load:loadAll,
-    save:async v=>{const ex=S.u.idx>=0?S.d.d1[S.u.idx]:null;let id=ex?.uuid;if(!ex){const r=await C.d1Add(v.d1Nam);id=r?.uuid;}if(id){if(v.d1Wk){const c=await C.wkGet(v.d1Wk).catch(()=>'');await C.wkPut(v.d1Wk,c,id);}if(v.d1Pg)await C.pgPatch(v.d1Pg,{deployment_configs:{production:{d1_databases:{DB:{id}}}}}).catch(()=>{});sb('d1',id,{wk:v.d1Wk,pg:v.d1Pg,ss:v.d1Ss});await syncPush().catch(()=>{});}await loadAll();},
-    del:async(i,rl=true)=>{const t=S.d.d1[i];if(!t)return;await C.d1Del(t.uuid);if(rl)await loadAll();}
-  },
-  scripts:{
-    lbl:'SCRIPT',
-    rows:()=>S.d.scripts.map((x,i)=>({i,c:[x.name,bSheetName(x)]})),
-    fields:it=>{const b=it?gb('gs',it.id):{};return[{id:'gsNam',ph:'Nama Apps Script',val:it?.name||'',req:true},{id:'gsAct',t:'tog',txt:'●',tip:'Aktif',val:!it||it.id===P().scriptId},{id:'gsBind',t:'sel',opts:opt('SHEET',S.d.spreadsheets,'id','name'),val:bSheet(it)?.id||b.ss||''},{id:'gsWk',t:'sel',opts:opt('WORKER',S.d.workers,'id','id'),val:b.wk||''},{id:'gsCode',t:'ta',ph:'Code.gs...',val:''}];},
-    acts:it=>[...(it?[{txt:'WEB',fn:()=>{cp(`https://script.google.com/macros/s/${encodeURIComponent(it.id)}/exec`);say('OK');}},{txt:'UJI',fn:()=>{cp(`https://script.google.com/macros/s/${encodeURIComponent(it.id)}/dev`);say('OK');}},{txt:'ID',fn:()=>{cp(it.id);say('OK');}}]:[]),{txt:'EXP',act:'expF'},{txt:'IMP',act:'impForm'}],
-    onOpen:it=>{if(it){const tok=++S.u.req;if(!bSheet(it))gApi(`${SCR}/${encodeURIComponent(it.id)}`).then(j=>{if(j.parentId&&S.u.mode===1&&S.u.req===tok&&$('gsBind')){$('gsBind').appendChild(el('option',{value:j.parentId,textContent:j.parentId}));$('gsBind').value=j.parentId;}}).catch(()=>{});G.gsGet(it.id).then(c=>{if(S.u.mode===1&&S.u.req===tok&&$('gsCode')){$('gsCode').value=c;say('OK');}}).catch(e=>{if(S.u.mode===1&&S.u.req===tok&&$('gsCode'))$('gsCode').value=`// ${e.message}`;});}},
-    load:loadAll,
-    save:async v=>{const p=P(),ex=S.u.idx>=0?S.d.scripts[S.u.idx]:null,id=ex?(await G.patch(ex.id,{name:v.gsNam}),ex.id):(await gApi(SCR,{method:'POST',body:JSON.stringify({title:v.gsNam,...(v.gsBind?{parentId:v.gsBind}:{})})})).scriptId;await G.gsPut(id,v.gsCode);if(v.gsAct)p.scriptId=id;sb('gs',id,{ss:v.gsBind,wk:v.gsWk});await syncPush().catch(()=>{});await loadAll();},
-    del:async(i,rl=true)=>{const p=P(),t=S.d.scripts[i];if(!t)return;await G.patch(t.id,{trashed:true});if(p.scriptId===t.id)p.scriptId='';if(rl)await loadAll();}
-  },
-  spreadsheets:{
-    lbl:'SHEETS',
-    rows:()=>S.d.spreadsheets.map((x,i)=>({i,c:[x.name,(S.d.scripts.find(s=>(s.parents||[]).includes(x.id))||{}).name||'']})),
-    fields:it=>{const b=it?gb('ss',it.id):{};return[{id:'ssNam',ph:'Nama Spreadsheet',val:it?.name||'',req:true},{id:'ssAct',t:'tog',txt:'●',tip:'Aktif',val:!it||it.id===P().ssId},{id:'ssGs',t:'sel',opts:opt('SCRIPT',S.d.scripts,'id','name'),val:(S.d.scripts.find(s=>(s.parents||[]).includes(it?.id))||{}).id||b.gs||''},{id:'ssD1',t:'sel',opts:opt('D1',S.d.d1,'uuid','name'),val:b.d1||''}];},
-    acts:it=>it?[{txt:'ID',fn:()=>{cp(it.id);say('OK');}}]:[],
-    load:loadAll,
-    save:async v=>{const p=P(),ex=S.u.idx>=0?S.d.spreadsheets[S.u.idx]:null,id=ex?(await G.patch(ex.id,{name:v.ssNam}),ex.id):(await gApi(SHT,{method:'POST',body:JSON.stringify({properties:{title:v.ssNam}})})).spreadsheetId;if(v.ssAct)p.ssId=id;sb('ss',id,{gs:v.ssGs,d1:v.ssD1});await syncPush().catch(()=>{});await loadAll();},
-    del:async(i,rl=true)=>{const p=P(),t=S.d.spreadsheets[i];if(!t)return;await G.patch(t.id,{trashed:true});if(p.ssId===t.id)p.ssId='';if(rl)await loadAll();}
-  }
-};
-const el=(t,p={},c=[])=>{const{act,dataset,...r}=p,n=Object.assign(document.createElement(t),r);if(act)n.dataset.act=act;if(dataset)Object.assign(n.dataset,dataset);c.forEach(x=>n.appendChild(typeof x==='string'?document.createTextNode(x):x));return n;};
-const dl=(n,d,t='application/octet-stream')=>{const u=URL.createObjectURL(d instanceof Blob?d:new Blob([d],{type:t})),a=Object.assign(document.createElement('a'),{href:u,download:n});document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);};
-const cp=async t=>{const s=String(t??'');try{if(navigator.clipboard?.writeText)return await navigator.clipboard.writeText(s);}catch{}const a=Object.assign(document.createElement('textarea'),{value:s,style:'position:fixed;opacity:0'});document.body.appendChild(a);a.select();try{document.execCommand('copy');}catch{}a.remove();};
-const ps=async t=>{if(!t)return;t.focus();try{const c=await navigator.clipboard?.readText();if(c){t.value=c;say('OK');}}catch{}};
-const vw=m=>{S.u.mode=m;rstCfm();$('lst').hidden=m!==0;$('frm').hidden=m!==1;['st','bSync','bDelFlt'].forEach(i=>$(i).hidden=m!==0);$('bFBack').hidden=$('sv').hidden=m!==1;const hasExt=m===1&&S.u.idx>=0&&['pages','github','scripts','spreadsheets'].includes(S.u.tb);$('dp').hidden=$('dl').hidden=m!==1||S.u.idx<0;$('opn').hidden=!hasExt;$('bFDir').hidden=!(m===1&&(S.u.tb==='pages'||(S.u.tb==='github'&&S.u.idx>=0)));};
-const sync=()=>{const k=$('q').value.trim().toLowerCase(),s=$('st'),c=s.value||S.u.tb;s.replaceChildren();Object.entries(SC).forEach(([x,v])=>{if(!k||v.lbl.toLowerCase().includes(k)||x.includes(k))s.appendChild(el('option',{value:x,textContent:v.lbl,selected:x===c}));});if(s.value)S.u.tb=s.value;say(`READY - ${S.u.cfg}${P().n?` [${P().n}]`:''}`);};
-const getFiltered=()=>{const k=$('q').value.trim().toLowerCase();return SC[S.u.tb].rows().filter(o=>!k||o.c.some(v=>String(v).toLowerCase().includes(k)));};
-const rn=()=>{vw(0);const s=$('srt'),l=getFiltered();s.classList.toggle('u',!!S.u.sDir);s.textContent=S.u.sDir?'v':'^';if(S.u.sDir)l.sort((a,b)=>String(b.c[0]||'').localeCompare(String(a.c[0]||'')));const vis=l.slice(0,S.u.lim),nodes=vis.length?vis.map(o=>el('div',{act:'op',dataset:{i:o.i},textContent:o.c.filter(v=>v!==''&&v!=null).join(' ')})):[el('div',{textContent:'KOSONG'})];if(l.length>S.u.lim)nodes.push(el('button',{type:'button',act:'more',textContent:`+${Math.min(25,l.length-S.u.lim)}`}));$('lst').replaceChildren(...nodes);};
-const op=(i=-1)=>{S.u.idx=i;const f=$('frm'),s=SC[S.u.tb];f.replaceChildren();const it=i>=0?listOf()[i]:null;(s.fields?.(it)||[]).forEach(fd=>{if(fd.t==='tog'){const b=el('button',{id:fd.id,type:'button',className:fd.val?'u':'',textContent:fd.txt,title:fd.tip||'',dataset:{val:fd.val?'1':'0'}});b.onclick=()=>{const nx=b.dataset.val!=='1';b.dataset.val=nx?'1':'0';b.classList.toggle('u',nx);if(fd.id==='pgOld')S.u.pgOld=nx;};f.appendChild(b);}else if(fd.t==='sel')f.appendChild(el('select',{id:fd.id},fd.opts.map(o=>el('option',{value:o.v,textContent:o.t,selected:o.v===fd.val}))));else if(fd.t==='ta'){const pfx=fd.id==='pgHtml'?'bF':fd.id==='ghCode'?'bG':'';f.append(el('textarea',{id:fd.id,placeholder:fd.ph||'',value:fd.val??''}),el('button',{id:pfx?`${pfx}Cl`:'',type:'button',textContent:'⌫',title:'Clear',onclick:()=>$(fd.id)&&($(fd.id).value='',$(fd.id).focus())}),el('button',{id:pfx?`${pfx}Cp`:'',type:'button',textContent:'⎘',title:'Copy',onclick:()=>$(fd.id)&&(cp($(fd.id).value),say('OK'))}),el('button',{id:pfx?`${pfx}Ps`:'',type:'button',textContent:'📋',title:'Paste',onclick:()=>ps($(fd.id))}));}else f.appendChild(el('input',{id:fd.id,type:fd.t||'text',placeholder:fd.ph||'',value:fd.val??'',readOnly:!!fd.ro}));});(s.acts?.(it)||[]).forEach(a=>f.appendChild(el('button',{id:a.id||'',type:'button',className:a.cls||'',textContent:a.txt,title:a.tip||'',act:a.act,onclick:a.fn})));s.onOpen?.(it);vw(1);};
-const go=(t,q=false,f=false)=>{S.u.tb=t;S.u.lim=25;sync();return PIPE(q?'':t.toUpperCase(),async()=>{await SC[t].load(f);sync();rn();});};
-const ACT={reload:()=>location.reload(),sync:()=>go(S.u.tb,false,true),add:()=>S.u.mode===1&&S.u.tb==='pages'?opFile(''):S.u.mode===1&&S.u.tb==='github'&&S.u.idx>=0?opGhFile(''):op(-1),op:e=>op(+e.dataset.i),more:()=>{S.u.lim+=25;rn();},grid:e=>{S.u.grid^=1;$('lst').classList.toggle('g',!!S.u.grid);e.classList.toggle('u',!!S.u.grid);},sort:()=>{S.u.sDir^=1;rn();},back:()=>{S.u.req++;sync();rn();},dirF:()=>{$('impF').webkitdirectory=true;$('impF').multiple=true;$('impF').accept='';$('impF').value='';$('impF').click();},openF:()=>{const it=S.u.idx>=0?listOf()[S.u.idx]:null;if(!it)return;const ghpOn=$('ghGhp')?$('ghGhp').dataset.val==='1':!!it.has_pages;const u=S.u.tb==='pages'?(it.subdomain?`https://${it.subdomain}`:`https://${it.name}.pages.dev`):S.u.tb==='github'?(ghpOn?H.pagesUrl(it):it.html_url):S.u.tb==='scripts'?`https://script.google.com/d/${encodeURIComponent(it.id)}/edit`:`https://docs.google.com/spreadsheets/d/${encodeURIComponent(it.id)}/edit`;openExt(u);},svF:()=>{const s=SC[S.u.tb],it=S.u.idx>=0?listOf()[S.u.idx]:null,v={};try{for(const fd of(s.fields?.(it)||[])){const n=$(fd.id);if(!n)continue;if(fd.t==='tog')v[fd.id]=n.dataset.val==='1';else{const x=fd.t==='ta'?n.value:n.value.trim();if(fd.req&&!x){n.focus();throw new Error(`${fd.ph||fd.id} WAJIB`);}v[fd.id]=x;}}}catch(e){return say('ERR: '+e.message);}return PIPE('SIMPAN',async()=>{const msg=await s.save(v);sync();rn();say(msg||'OK');});},dupF:()=>{S.u.req++;const n=$('pNam')||$('pgNam')||$('ghNam')||$('wkNam')||$('d1Nam')||$('gsNam')||$('ssNam');if(n){n.readOnly=false;n.value=`${n.value.trim()||'baru'}-copy`;}S.u.idx=-1;$('dp').hidden=$('dl').hidden=$('opn').hidden=true;document.querySelectorAll('#frm button').forEach(b=>['URL','ID','SQL','UUID','WEB','UJI'].includes(b.textContent)&&b.remove());if($('d1Sql'))$('d1Sql').remove();say('MODE DUPLIKAT');},delF:()=>!S.u.cfm?(S.u.cfm=1,$('dl').textContent='?',$('dl').classList.remove('u')):PIPE('HAPUS',async()=>{await SC[S.u.tb].del(S.u.idx);sync();rn();say('OK');}),delFlt:()=>{const tb=S.u.tb,ts=getFiltered().filter(x=>x.i>=0);if(!ts.length)return;if(!S.u.cfmFlt)return(S.u.cfmFlt=1),($('bDelFlt').textContent='?'),$('bDelFlt').classList.add('u');rstCfm();return PIPE(`HAPUS ${ts.length}`,async()=>{for(const t of[...ts].reverse())await SC[tb].del(t.i,false);if(tb!=='profil')await loadAll();else await syncPush().catch(()=>{});sync();rn();say('OK');});},expF:()=>{if(S.u.tb==='workers')dl(`${($('wkNam')?.value||'worker').replace(/\W+/g,'_')}.js`,$('wkCode')?.value||'','application/javascript');else if(S.u.tb==='scripts')dl(`${($('gsNam')?.value||'Code').replace(/\W+/g,'_')}.gs`,$('gsCode')?.value||'','application/javascript');say('OK');},expCfg:()=>{const it=S.u.idx>=0?S.db.profs[S.u.idx]:defP(),id=it.id||'p1',p={...defP(),...it,id,n:$('pNam')?.value.trim()||it.n||'Utama',token:$('pTok')?.value.trim()||it.token||'',proxy:$('pPrx')?.value.trim()||it.proxy||'',gTok:$('pGTok')?.value.trim()||it.gTok||'',ghTok:$('pGhTok')?.value.trim()||it.ghTok||''};dl('cfg.json',JSON.stringify({cur:$('pAct')?.dataset.val==='1'?id:(S.db.cur||id),profs:[p]},null,2),'application/json');say('OK');},impForm:()=>{$('impF').webkitdirectory=false;$('impF').multiple=false;$('impF').accept='';$('impF').value='';$('impF').click();}};
-document.addEventListener('click',e=>{const a=e.target.closest('[data-act]')?.dataset.act;if(a&&ACT[a]&&!S.u.lock)ACT[a](e.target.closest('[data-act]'));});
-window.addEventListener('DOMContentLoaded',async()=>{
-const saved=await IDB.get('state').catch(()=>null);if(saved?.db){if(Array.isArray(saved.db.profs))S.db.profs=saved.db.profs;if(saved.db.vfs&&typeof saved.db.vfs==='object')S.db.vfs=saved.db.vfs;if(Array.isArray(saved.db.del))S.db.del=saved.db.del;if(saved.db.cur)S.db.cur=saved.db.cur;if(saved.d)Object.assign(S.d,saved.d);}
-try{const r=await fetch('./cfg.json',{cache:'no-store'});if(r.ok){const c=await r.json();if(c&&typeof c==='object'){(Array.isArray(c.profs)?c.profs:[c]).forEach((x,i)=>{const id=x.id||`p_cfg_${i}`,k=S.db.profs.findIndex(o=>o.id===id),m={...defP(x.n||''),...(k>=0?S.db.profs[k]:{}),...x,id,accId:String(x.accId||x.accountId||x.account_id||'').trim(),token:String(x.token||x.key||x.t||'').trim(),proxy:String(x.proxy||'').trim(),gTok:String(x.gTok||'').trim(),ghTok:String(x.ghTok||'').trim()};k>=0?(S.db.profs[k]=m):S.db.profs.push(m);if(!i&&!S.db.cur)S.db.cur=c.cur||id;});S.u.cfg='IDB+CFG';}}}catch{}
-$('q').oninput=()=>{S.u.lim=25;rstCfm();sync();rn();};$('st').onchange=e=>{rstCfm();go(e.target.value);};
-$('impF').onchange=async e=>{const fs=[...(e.target.files||[])];if(!fs.length)return;if(S.u.tb==='pages'&&$('pgHtml')){const n=$('pgNam').value.trim().toLowerCase().replace(/[^a-z0-9-]/g,'-')||fs[0].name.replace(/\.[^.]+$/,'').toLowerCase().replace(/[^a-z0-9-]/g,'-');if(!$('pgNam').value.trim())$('pgNam').value=n;if(fs.length===1&&!fs[0].webkitRelativePath){const f=fs[0];if(!$('pgFName').value.trim()||$('pgFName').value==='index.html')$('pgFName').value=f.name.replace(/^\/+/,'');$('pgHtml').value=await f.text().catch(()=>'');return say(`FILE DIMUAT (${f.name}) - KLIK ✓ UNTUK SIMPAN`);}for(const f of fs){const rel=(f.webkitRelativePath?f.webkitRelativePath.replace(/^[^/]+\//,''):f.name).replace(/^\/+/,'');await commitVfs(n,rel,await f.text().catch(()=>''));}S.u.fKey='';togFileCrud(false);rnFileLst(n);return say(`${fs.length} FILE FOLDER SIAP${S.u.pgOld?' (OLD)':''} - KLIK ✓ FOOTER UNTUK DEPLOY`);}if(S.u.tb==='github'&&$('ghCode')){const it=S.u.idx>=0?S.d.repos[S.u.idx]:null,br=$('ghBr')?.value.trim()||it?.default_branch||'main';if(fs.length===1&&!fs[0].webkitRelativePath){const f=fs[0];if(!$('ghFName').value.trim()||$('ghFName').value==='README.md')$('ghFName').value=f.name.replace(/^\/+/,'');$('ghCode').value=await f.text().catch(()=>'');return say(`FILE DIMUAT (${f.name}) - KLIK ✓ UNTUK COMMIT`);}if(!it)return say('ERR: SIMPAN REPO DULU');return PIPE(`PUSH ${fs.length} FILE`,async()=>{for(const f of fs){const rel=(f.webkitRelativePath?f.webkitRelativePath.replace(/^[^/]+\//,''):f.name).replace(/^\/+/,''),r=await H.put(it.full_name,rel,await f.text().catch(()=>''),br,S.u.ghSha[rel]||'');S.u.ghSha[rel]=r?.content?.sha||'';}S.u.fKey='';togGhCrud(false);rnGhLst();say(`${fs.length} FILE COMMITTED`);});}const f=fs[0],t=await f.text().catch(()=>'');if(S.u.tb==='workers'&&$('wkCode')){if(!$('wkNam').value.trim())$('wkNam').value=f.name.replace(/\.[^.]+$/,'').toLowerCase().replace(/[^a-z0-9-]/g,'-');$('wkCode').value=t;}else if(S.u.tb==='scripts'&&$('gsCode')){if(!$('gsNam').value.trim())$('gsNam').value=f.name.replace(/\.[^.]+$/,'');$('gsCode').value=t;}else if(S.u.tb==='profil'&&$('pTok')){try{const j=JSON.parse(t),s=Array.isArray(j)?j[0]:(j.profs?.[0]||j);$('pNam').value=s.n||'';$('pTok').value=s.token||s.key||s.t||'';$('pPrx').value=s.proxy||'';$('pGTok').value=s.gTok||'';$('pGhTok').value=s.ghTok||'';}catch{$('pTok').value=t.trim();}}say('OK');};
-sync();rn();if(hasCf()||hasGs()||hasGh()){await PIPE('SYNC',async()=>{await syncPull(P()).catch(()=>{});const p=P();if(hasCf(p)&&!p.sub)p.sub=await C.subGet(p).catch(()=>'');await loadAll();sync();rn();say(`READY - ${S.u.cfg}${P().n?` [${P().n}]`:''}`);});}
-});})();</script></body></html>
+  };
+
+  const P = () => STATE.db.profs.find(x => x.id === STATE.db.cur) || STATE.db.profs[0] || defaultProfile();
+  const hasCf = (p = P()) => !!String(p.token || '').trim();
+  const hasGs = (p = P()) => !!String(p.gTok || '').trim();
+  const hasGh = (p = P()) => !!String(p.ghTok || '').trim();
+  const isHttp = u => /^https?:\/\//i.test(String(u || '').trim());
+
+  /* --- IDB-FIRST STORAGE --- */
+  const IDB = {
+    _db: null,
+    open: () => IDB._db ? Promise.resolve(IDB._db) : new Promise((ok, no) => {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('kv');
+      req.onsuccess = () => ok(IDB._db = req.result);
+      req.onerror = () => no(req.error);
+    }),
+    get: async k => {
+      const db = await IDB.open();
+      return new Promise(ok => {
+        const q = db.transaction('kv').objectStore('kv').get(k);
+        q.onsuccess = () => ok(q.result);
+        q.onerror = () => ok(null);
+      });
+    },
+    put: async (k, v) => {
+      const db = await IDB.open();
+      return new Promise(ok => {
+        const tx = db.transaction('kv', 'readwrite');
+        tx.objectStore('kv').put(v, k);
+        tx.oncomplete = () => ok(true);
+        tx.onerror = () => ok(false);
+      });
+    }
+  };
+
+  const saveIdb = () => IDB.put('state', {
+    db: {
+      cur: STATE.db.cur,
+      profs: STATE.db.profs.map(({ token, gTok, ghTok, ...rest }) => rest),
+      vfs: STATE.db.vfs,
+      del: STATE.db.del.slice(-200)
+    },
+    d: STATE.data
+  }).catch(() => {});
+
+  /* --- UTILITIES & CRYPTO --- */
+  const say = m => $('msg') && ($('msg').textContent = m);
+  const openExt = u => isHttp(u) && window.open(u, '_blank', 'noopener,noreferrer');
+  const slugify = (s, dot = false) => String(s || '').trim().toLowerCase().replace(dot ? /[^a-z0-9._-]/g : /[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '');
+  const cleanPath = p => String(p || '').trim().replace(/^\/+|\/+$/g, '');
+  const sqlEsc = s => String(s ?? '').replace(/'/g, "''");
+
+  const el = (tag, props = {}, children = []) => {
+    const { act, dataset, ...rest } = props;
+    const node = Object.assign(document.createElement(tag), rest);
+    if (act) node.dataset.act = act;
+    if (dataset) Object.assign(node.dataset, dataset);
+    children.forEach(c => node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c));
+    return node;
+  };
+
+  const dl = (name, data, type = 'application/octet-stream') => {
+    const u = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
+    const a = Object.assign(document.createElement('a'), { href: u, download: name });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 1000);
+  };
+
+  const cp = async text => {
+    const s = String(text ?? '');
+    try { if (navigator.clipboard?.writeText) return await navigator.clipboard.writeText(s); } catch {}
+    const a = Object.assign(document.createElement('textarea'), { value: s, style: 'position:fixed;opacity:0' });
+    document.body.appendChild(a);
+    a.select();
+    try { document.execCommand('copy'); } catch {}
+    a.remove();
+  };
+
+  const sha256_32 = async b => {
+    const buf = b instanceof ArrayBuffer ? b : await b.arrayBuffer();
+    const hash = await crypto.subtle.digest('SHA-256', buf);
+    return Array.from(new Uint8Array(hash)).map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 32);
+  };
+
+  const blobToB64 = b => new Promise(r => {
+    const fr = new FileReader();
+    fr.onload = () => r(String(fr.result || '').split(',')[1] || '');
+    fr.readAsDataURL(b);
+  });
+
+  const textToB64 = s => {
+    const u = new TextEncoder().encode(String(s ?? ''));
+    let b = '';
+    for (let i = 0; i < u.length; i++) b += String.fromCharCode(u[i]);
+    return btoa(b);
+  };
+
+  const b64ToText = s => {
+    const b = atob(String(s || '').replace(/\s+/g, ''));
+    const u = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+    return new TextDecoder().decode(u);
+  };
+
+  /* --- FIFO LOCK & CONFIRMATION --- */
+  const restyleRow = box => {
+    if (!box) return;
+    let prev = false;
+    [...box.children].forEach(c => {
+      if (c.hidden || !['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA'].includes(c.tagName)) return;
+      if (c.tagName !== 'BUTTON' || 'val' in c.dataset) { prev = c.classList.contains('u'); return; }
+      const u = c.classList.contains('u');
+      if (prev && u) c.classList.remove('u');
+      prev = c.classList.contains('u');
+    });
+  };
+
+  const restyleAll = () => {
+    restyleRow($('frm'));
+    restyleRow(document.querySelector('footer'));
+  };
+
+  const rstCfm = () => {
+    STATE.ui.cfm = STATE.ui.cfmFlt = STATE.ui.cfmFile = 0;
+    [['bDelFlt', false], ['dl', true], ['bFDl', false], ['bGDl', false]].forEach(([id, inv]) => {
+      const b = $(id);
+      if (b) { b.textContent = '×'; b.classList.toggle('u', inv); }
+    });
+    restyleAll();
+  };
+
+  const PIPE = async (label, fn) => {
+    if (STATE.ui.lock) return;
+    STATE.ui.lock = true;
+    const locked = [...document.querySelectorAll('button,select,input,textarea')].filter(e => !e.disabled);
+    locked.forEach(e => e.disabled = true);
+    rstCfm();
+    if (label) say(label);
+    try {
+      return await fn();
+    } catch (e) {
+      say('ERR: ' + (e?.message || String(e)));
+    } finally {
+      STATE.ui.lock = false;
+      locked.forEach(e => e.disabled = false);
+    }
+  };
+
+  /* --- HTTP & API CLIENTS --- */
+  const REQ = async (url, tok, tag, opts = {}, ms = 20000) => {
+    const t = String(tok || '').trim();
+    if (!t) throw new Error(`${tag} TOKEN KOSONG`);
+    const headers = { Authorization: `Bearer ${t}`, ...(opts.headers || {}) };
+    if (opts.body && typeof opts.body === 'string' && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+    const res = await fetch(url, { ...opts, headers, signal: AbortSignal.timeout(ms) });
+    if (opts.raw) {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.text();
+    }
+    if (res.status === 204) return {};
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || j.success === false) throw new Error(j?.errors?.[0]?.message || j?.error?.message || j?.message || `HTTP ${res.status}`);
+    return j;
+  };
+
+  const baseCf = (p = P()) => {
+    const px = String(p.proxy || '').trim().replace(/\/+$/, '');
+    if (px) return isHttp(px) ? px : `https://${px}`;
+    const s = String(p.sub || '').trim().replace(/^https?:\/\/[^.]+\./i, '').replace(/\.workers\.dev.*$/i, '');
+    return s ? `https://${PROXY_WK_NAME}.${s}.workers.dev` : URLS.CF;
+  };
+
+  const reqCf = async (ep, opts = {}, p = P()) => {
+    const r = await REQ(`${baseCf(p)}${ep}`, p.token, 'CF', opts);
+    return opts.raw ? r : r.result;
+  };
+
+  const apiCf = async (path, opts = {}, p = P()) => {
+    let acc = String(p.accId || '').trim();
+    if (!acc) {
+      acc = (await reqCf('/accounts', {}, p) || [])[0]?.id || '';
+      if (!acc) throw new Error('AKUN CF KOSONG');
+      p.accId = acc;
+    }
+    return reqCf(`/accounts/${encodeURIComponent(acc)}${path}`, opts, p);
+  };
+
+  const gApi = (url, opts = {}, p = P()) => REQ(url, p.gTok, 'GOOGLE', opts, 15000);
+  const ghApi = (ep, opts = {}, p = P()) => REQ(`${URLS.GH}${ep}`, p.ghTok, 'GITHUB', {
+    ...opts, headers: { Accept: 'application/vnd.github+json', ...(opts.headers || {}) }
+  });
+
+  /* --- CLOUDFLARE SERVICE (CF) --- */
+  const CF = {
+    accList: (p = P()) => reqCf('/accounts', {}, p).then(r => r || []),
+    subGet: (p = P()) => apiCf('/workers/subdomain', {}, p).then(r => r?.subdomain || ''),
+    pgList: () => apiCf('/pages/projects').then(r => r || []),
+    pgGet: n => apiCf(`/pages/projects/${encodeURIComponent(n)}`),
+    pgDepGet: (n, id) => apiCf(`/pages/projects/${encodeURIComponent(n)}/deployments/${encodeURIComponent(id)}`),
+    pgAdd: (n, b = 'main') => apiCf('/pages/projects', { method: 'POST', body: JSON.stringify({ name: n, production_branch: b || 'main' }) }),
+    pgPatch: (n, b) => apiCf(`/pages/projects/${encodeURIComponent(n)}`, { method: 'PATCH', body: JSON.stringify(b) }),
+    pgBind: async (n, { wk, d1, br } = {}) => {
+      const b = getBind('pg', n);
+      const effWk = wk !== undefined ? wk : (b.wk || '');
+      const effD1 = d1 !== undefined ? d1 : (b.d1 || '');
+      const pb = {};
+      if (wk !== undefined || d1 !== undefined) {
+        pb.deployment_configs = {
+          production: {
+            service_bindings: effWk ? { API: { service: effWk, environment: 'production' } } : {},
+            d1_databases: effD1 ? { DB: { id: effD1 } } : {}
+          }
+        };
+      }
+      if (br) pb.production_branch = br;
+      if (Object.keys(pb).length) await CF.pgPatch(n, pb).catch(() => {});
+    },
+    pgDel: n => apiCf(`/pages/projects/${encodeURIComponent(n)}`, { method: 'DELETE' }),
+    pgDeploy: async (n, files, branch = 'main') => {
+      const jwt = (await apiCf(`/pages/projects/${encodeURIComponent(n)}/upload-token`))?.jwt;
+      if (!jwt) throw new Error('UPLOAD TOKEN GAGAL');
+      const manifest = {}, assets = {}, hashes = [];
+      for (const f of files) {
+        const rel = f.path.replace(/^\/+/, '');
+        const blob = f.blob instanceof Blob ? f.blob : new Blob([f.blob], { type: 'text/html' });
+        const h = await sha256_32(blob);
+        manifest[`/${rel}`] = h;
+        hashes.push(h);
+        assets[h] = { key: h, value: await blobToB64(blob), metadata: { contentType: blob.type || 'text/html' }, base64: true };
+      }
+      const miss = (await REQ(`${baseCf()}/pages/assets/check-missing`, jwt, 'JWT', { method: 'POST', body: JSON.stringify({ hashes }) }))?.result || hashes;
+      if (miss.length) await REQ(`${baseCf()}/pages/assets/upload`, jwt, 'JWT', { method: 'POST', body: JSON.stringify(miss.map(h => assets[h]).filter(Boolean)) });
+      await REQ(`${baseCf()}/pages/assets/upsert-hashes`, jwt, 'JWT', { method: 'POST', body: JSON.stringify({ hashes }) });
+      const fd = new FormData();
+      fd.append('manifest', JSON.stringify(manifest));
+      fd.append('branch', branch || 'main');
+      return apiCf(`/pages/projects/${encodeURIComponent(n)}/deployments`, { method: 'POST', body: fd });
+    },
+    pgWait: async (n, id) => {
+      for (let i = 0; i < 24; i++) {
+        const d = await CF.pgDepGet(n, id).catch(() => null);
+        const st = d?.latest_stage?.status;
+        if (st === 'success' || st === 'failure') return d;
+        await new Promise(r => setTimeout(r, 1500));
+      }
+      return null;
+    },
+    wkList: () => apiCf('/workers/scripts').then(r => r || []),
+    wkGet: async n => {
+      const t = await apiCf(`/workers/scripts/${encodeURIComponent(n)}`, { raw: true });
+      const m = t.match(/Content-Disposition:\s*form-data;\s*name="[^"]+"\r?\n(?:[^\r\n]+\r?\n)*\r?\n([\s\S]*?)\r?\n--/i);
+      return m ? m[1] : t;
+    },
+    wkPut: (n, code, d1, svc) => {
+      const fd = new FormData();
+      const bindings = [...(d1 ? [{ name: 'DB', type: 'd1', id: d1 }] : []), ...(svc ? [{ name: 'PAGES', type: 'service', service: svc }] : [])];
+      fd.append('metadata', new Blob([JSON.stringify({ main_module: 'worker.js', compatibility_date: '2026-01-01', bindings })], { type: 'application/json' }));
+      fd.append('worker.js', new Blob([code || 'export default{async fetch(){return new Response("OK")}}'], { type: 'application/javascript+module' }), 'worker.js');
+      return apiCf(`/workers/scripts/${encodeURIComponent(n)}`, { method: 'PUT', body: fd });
+    },
+    wkDel: n => apiCf(`/workers/scripts/${encodeURIComponent(n)}`, { method: 'DELETE' }),
+    d1List: () => apiCf('/d1/database').then(r => r || []),
+    d1Add: n => apiCf('/d1/database', { method: 'POST', body: JSON.stringify({ name: n }) }),
+    d1Del: id => apiCf(`/d1/database/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    d1Sql: (id, sql) => apiCf(`/d1/database/${encodeURIComponent(id)}/query`, { method: 'POST', body: JSON.stringify({ sql }) })
+  };
+
+  /* --- GITHUB SERVICE (GH) --- */
+  const GH = {
+    user: (p = P()) => ghApi('/user', {}, p).then(r => r?.login || ''),
+    list: () => ghApi('/user/repos?per_page=100&sort=updated').then(r => Array.isArray(r) ? r : []),
+    add: (n, priv = false) => ghApi('/user/repos', { method: 'POST', body: JSON.stringify({ name: n, private: !!priv, auto_init: true }) }),
+    del: full => ghApi(`/repos/${full}`, { method: 'DELETE' }),
+    encPath: p => p.split('/').map(encodeURIComponent).join('/'),
+    tree: async (full, br) => {
+      const r = await ghApi(`/repos/${full}/git/trees/${GH.encPath(br)}?recursive=1`).catch(() => null);
+      return (r?.tree || []).filter(x => x.type === 'blob');
+    },
+    get: (full, path, br) => ghApi(`/repos/${full}/contents/${GH.encPath(path)}?ref=${encodeURIComponent(br)}`),
+    put: (full, path, txt, br, sha = '') => ghApi(`/repos/${full}/contents/${GH.encPath(path)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ message: `sync ${path}`, content: textToB64(txt), branch: br, ...(sha ? { sha } : {}) })
+    }),
+    rm: (full, path, br, sha) => ghApi(`/repos/${full}/contents/${GH.encPath(path)}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ message: `del ${path}`, sha, branch: br })
+    }),
+    pages: (full, on, br = 'main') => ghApi(`/repos/${full}/pages`, {
+      method: on ? 'POST' : 'DELETE',
+      ...(on ? { body: JSON.stringify({ source: { branch: br, path: '/' } }) } : {})
+    }),
+    pagesUrl: it => {
+      const own = it?.owner?.login || String(it?.full_name || '').split('/')[0];
+      const nm = String(it?.name || '');
+      return nm.toLowerCase() === `${own.toLowerCase()}.github.io` ? `https://${nm}` : `https://${own}.github.io/${encodeURIComponent(nm)}/`;
+    }
+  };
+
+  /* --- GOOGLE SERVICE (GS) --- */
+  const GS = {
+    q: q => gApi(`${URLS.DRV}?q=${encodeURIComponent(q)}&fields=files(id,name,parents)&pageSize=100`),
+    list: async mime => (await GS.q(`mimeType='${mime}' and trashed=false`)).files || [],
+    patch: (id, body) => gApi(`${URLS.DRV}/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    copy: (id, name) => gApi(`${URLS.DRV}/${encodeURIComponent(id)}/copy`, { method: 'POST', body: JSON.stringify({ name }) }),
+    gsGet: id => gApi(`${URLS.SCR}/${encodeURIComponent(id)}/content`).then(j => ((j.files || []).find(x => x.name === 'Code') || (j.files || [])[0])?.source || ''),
+    gsPut: async (id, code) => {
+      const j0 = await gApi(`${URLS.SCR}/${encodeURIComponent(id)}/content`).catch(() => ({ files: [] }));
+      const files = (j0.files || []).map(x => x.name === 'Code' ? { ...x, source: code } : x);
+      if (!files.some(x => x.name === 'Code')) files.unshift({ name: 'Code', type: 'SERVER_JS', source: code });
+      if (!files.some(x => x.name === 'appsscript')) files.push({ name: 'appsscript', type: 'JSON', source: '{"timeZone":"Asia/Jakarta","exceptionLogging":"STACKDRIVER"}' });
+      return gApi(`${URLS.SCR}/${encodeURIComponent(id)}/content`, { method: 'PUT', body: JSON.stringify({ files }) });
+    },
+    dbId: async (p = P()) => {
+      if (p.dbId) {
+        const r = await gApi(`${URLS.DRV}/${encodeURIComponent(p.dbId)}?fields=id,trashed`, {}, p).catch(() => null);
+        if (!r || r.trashed) p.dbId = '';
+      }
+      if (!p.dbId) {
+        const existing = (await GS.q(`name='${DB_FILE}' and mimeType='application/json' and trashed=false`)).files?.[0]?.id;
+        p.dbId = existing || (await gApi(URLS.DRV, { method: 'POST', body: JSON.stringify({ name: DB_FILE, mimeType: 'application/json' }) }, p)).id;
+      }
+      return p.dbId;
+    }
+  };
+
+  /* --- DELTA-SYNC & FAILOVER (D1 -> GAS -> IDB) --- */
+  const applySsot = (j, p = P()) => {
+    const dels = new Set([...STATE.db.del, ...(Array.isArray(j?.del) ? j.del : [])]);
+    STATE.db.del = [...dels].slice(-200);
+    if (Array.isArray(j?.profs)) {
+      j.profs.forEach(x => {
+        if (!x?.id || dels.has(x.id)) return;
+        const k = STATE.db.profs.findIndex(o => o.id === x.id);
+        if (k >= 0 && (STATE.db.profs[k].v || 0) > (x.v || 0)) return;
+        const merged = {
+          ...defaultProfile(x.n), ...(k >= 0 ? STATE.db.profs[k] : {}), ...x,
+          token: k >= 0 ? STATE.db.profs[k].token : '',
+          gTok: k >= 0 ? STATE.db.profs[k].gTok : '',
+          ghTok: k >= 0 ? STATE.db.profs[k].ghTok : ''
+        };
+        k >= 0 ? (STATE.db.profs[k] = merged) : STATE.db.profs.push(merged);
+      });
+    }
+    STATE.db.profs = STATE.db.profs.filter(x => !dels.has(x.id));
+    if (j?.vfs && typeof j.vfs === 'object') Object.assign(STATE.db.vfs, j.vfs);
+    if (!STATE.db.profs.some(x => x.id === STATE.db.cur)) STATE.db.cur = STATE.db.profs[0]?.id || '';
+    p.since = j?.since || new Date().toISOString();
+  };
+
+  const ensureD1Kv = id => CF.d1Sql(id, 'CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT,u TEXT);');
+
+  const syncPull = async (p = P()) => {
+    if (hasCf(p)) {
+      try {
+        if (!STATE.data.d1.length) STATE.data.d1 = await CF.d1List().catch(() => []);
+        const id = STATE.data.d1[0]?.uuid;
+        if (id) {
+          await ensureD1Kv(id);
+          const r = await CF.d1Sql(id, "SELECT v FROM kv WHERE k='ssot' LIMIT 1;");
+          const raw = r?.[0]?.results?.[0]?.v;
+          if (raw) applySsot(JSON.parse(raw), p);
+          await saveIdb();
+          STATE.ui.cfg = 'D1';
+          return 'D1';
+        }
+      } catch {}
+    }
+    if (hasGs(p)) {
+      const id = await GS.dbId(p);
+      const raw = await gApi(`${URLS.DRV}/${encodeURIComponent(id)}?alt=media`, { raw: true }, p);
+      if (raw) applySsot(JSON.parse(raw), p);
+      await saveIdb();
+      STATE.ui.cfg = 'GAS';
+      return 'GAS';
+    }
+    throw new Error('D1/GAS KOSONG');
+  };
+
+  const syncPush = async (p = P()) => {
+    const now = new Date().toISOString();
+    p.since = now;
+    const payload = JSON.stringify({
+      cur: STATE.db.cur,
+      profs: STATE.db.profs.map(({ token, gTok, ghTok, ...rest }) => rest),
+      vfs: STATE.db.vfs,
+      del: STATE.db.del.slice(-200),
+      since: now
+    });
+    const out = [];
+    if (hasCf(p)) {
+      try {
+        if (!STATE.data.d1.length) STATE.data.d1 = await CF.d1List().catch(() => []);
+        const id = STATE.data.d1[0]?.uuid;
+        if (id) {
+          await ensureD1Kv(id);
+          await CF.d1Sql(id, `INSERT OR REPLACE INTO kv(k,v,u) VALUES('ssot','${sqlEsc(payload)}','${sqlEsc(now)}');`);
+          out.push('D1');
+        }
+      } catch {}
+    }
+    if (hasGs(p)) {
+      try {
+        const id = await GS.dbId(p);
+        await gApi(`${URLS.UPL}/${encodeURIComponent(id)}?uploadType=media`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: payload
+        }, p);
+        out.push('GAS');
+      } catch {}
+    }
+    await saveIdb();
+    if (!out.length) throw new Error('SYNC GAGAL');
+    STATE.ui.cfg = out.join('+');
+    return STATE.ui.cfg;
+  };
+
+  const loadAll = async () => {
+    const p = P(), jobs = [];
+    if (hasCf(p)) jobs.push(
+      CF.pgList().then(r => STATE.data.pages = r).catch(() => {}),
+      CF.wkList().then(r => STATE.data.workers = r).catch(() => {}),
+      CF.d1List().then(r => STATE.data.d1 = r).catch(() => {})
+    );
+    if (hasGs(p)) jobs.push(
+      GS.list('application/vnd.google-apps.script').then(r => {
+        const bound = STATE.data.scripts.filter(x => x.parents?.length && !r.some(y => y.id === x.id));
+        STATE.data.scripts = [...r, ...bound];
+      }).catch(() => {}),
+      GS.list('application/vnd.google-apps.spreadsheet').then(r => {
+        STATE.data.spreadsheets = r;
+        r.forEach(ss => {
+          const sid = getBind('ss', ss.id).gs;
+          if (sid && !STATE.data.scripts.some(x => x.id === sid)) {
+            STATE.data.scripts.push({ id: sid, name: `Script_${ss.name}`, parents: [ss.id] });
+          }
+        });
+      }).catch(() => {})
+    );
+    if (hasGh(p)) jobs.push(GH.list().then(r => STATE.data.repos = r).catch(() => {}));
+    await Promise.all(jobs);
+    await saveIdb();
+  };
+
+  /* --- VFS & BINDING HELPERS --- */
+  const getBind = (t, id) => P().binds?.[`${t}:${id}`] || {};
+  const setBind = (t, id, v) => {
+    const p = P();
+    p.binds = p.binds || {};
+    p.binds[`${t}:${id}`] = v;
+    p.prev = p.v || 0;
+    p.v = p.prev + 1;
+  };
+  const delBind = (t, id, relKey = '') => {
+    const p = P();
+    if (!p.binds) return;
+    delete p.binds[`${t}:${id}`];
+    if (relKey) {
+      Object.entries(p.binds).forEach(([k, v]) => {
+        if (v?.[relKey] === id) p.binds[k] = { ...v, [relKey]: '' };
+      });
+    }
+  };
+
+  const boundSheet = (x, arr = STATE.data.spreadsheets) => arr.find(y => (x?.parents || []).includes(y.id));
+  const optList = (lbl, arr, vk, tk) => [{ v: '', t: `-- ${lbl} --` }, ...arr.map(x => ({ v: x[vk], t: x[tk] }))];
+  const listOf = (tb = STATE.ui.tb) => tb === 'profil' ? STATE.db.profs : tb === 'github' ? STATE.data.repos : (STATE.data[tb] || []);
+  const vfsKey = n => `${P().accId || 'default'}:${n}`;
+  const vfsOf = n => (STATE.db.vfs[vfsKey(n)] = STATE.db.vfs[vfsKey(n)] || {});
+
+  const fetchLiveFile = async (proj, rel) => {
+    const base = `https://${proj.subdomain || `${proj.name}.pages.dev`}/${rel.replace(/^\/+/, '')}`;
+    try {
+      const r = await fetch(base, { signal: AbortSignal.timeout(12000) });
+      if (r.ok) return await r.text();
+    } catch {}
+    return '';
+  };
+
+  const syncCloudFiles = async proj => {
+    if (!proj?.name) return;
+    const det = await CF.pgGet(proj.name).catch(() => proj);
+    const depId = det?.canonical_deployment?.id || det?.latest_deployment?.id;
+    if (!depId) return;
+    const dep = await CF.pgDepGet(proj.name, depId).catch(() => null);
+    const raw = dep?.files || dep?.manifest || [];
+    const files = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? Object.keys(raw) : []);
+    if (!files.length) return;
+    const st = vfsOf(proj.name);
+    const cloud = new Set(files.map(f => String(f).replace(/^\/+/, '')));
+    cloud.forEach(k => { if (!(k in st)) st[k] = null; });
+    Object.keys(st).forEach(k => { if (st[k] === null && !cloud.has(k)) delete st[k]; });
+  };
+
+  const buildDeployTasks = async (proj, fallbackProj = null) => {
+    const st = vfsOf(proj.name), tasks = [];
+    for (const [k, v] of Object.entries(st)) {
+      let txt = v;
+      if (txt === null) {
+        txt = fallbackProj ? await fetchLiveFile(fallbackProj, k) : '';
+        if (!txt) txt = await fetchLiveFile(proj, k);
+        st[k] = txt;
+      }
+      tasks.push({ path: `/${k}`, blob: new Blob([txt], { type: 'text/html' }) });
+    }
+    return tasks;
+  };
+
+  const nextOldName = (keys, k) => {
+    let b = `${k}_old`, i = 1;
+    while (keys.includes(b)) b = `${k}_old${i++}`;
+    return b;
+  };
+
+  const commitVfs = async (n, tgt, body, oldKey = '') => {
+    const st = vfsOf(n), proj = STATE.data.pages.find(x => x.name === n) || STATE.ui.dupSrc;
+    if (STATE.ui.pgOld) {
+      if (oldKey && oldKey !== tgt && oldKey in st) {
+        const prev = st[oldKey] === null && proj ? await fetchLiveFile(proj, oldKey) : st[oldKey];
+        if (prev != null) st[nextOldName(Object.keys(st), oldKey)] = prev;
+        delete st[oldKey];
+      } else if (tgt in st) {
+        const prev = st[tgt] === null && proj ? await fetchLiveFile(proj, tgt) : st[tgt];
+        if (prev != null && prev !== body) st[nextOldName(Object.keys(st), tgt)] = prev;
+      }
+    } else if (oldKey && oldKey !== tgt) delete st[oldKey];
+    st[tgt] = body;
+  };
+
+  /* --- SUB-EDITOR CONTROLLERS --- */
+  const toggleSubEditor = (isPg, editMode) => {
+    STATE.ui.fEdit = editMode ? 1 : 0;
+    const hideMeta = isPg ? ['pgNam', 'pgWk', 'pgD1', 'pgFileLst'] : ['ghNam', 'ghPriv', 'ghGhp', 'ghFileLst'];
+    const showEdit = isPg ? ['pgBr', 'pgFName', 'pgHtml', 'bFBack2', 'bFSv', 'bFDl', 'bFImp', 'bFExp'] : ['ghBr', 'ghFName', 'ghCode', 'bGBack', 'bGSv', 'bGDl', 'bGImp', 'bGExp'];
+    hideMeta.forEach(i => $(i) && ($(i).hidden = !!editMode));
+    showEdit.forEach(i => $(i) && ($(i).hidden = !editMode));
+    const dlBtn = $(isPg ? 'bFDl' : 'bGDl');
+    if (dlBtn && !STATE.ui.fKey) dlBtn.hidden = true;
+    if ($('bFDir')) $('bFDir').hidden = !(STATE.ui.mode === 1 && (isPg || STATE.ui.idx >= 0 || STATE.ui.dupSrc));
+    rstCfm();
+  };
+
+  const renderFileList = (boxId, keys, onOpen) => {
+    const box = $(boxId);
+    if (!box) return;
+    const sorted = [...keys].sort();
+    box.replaceChildren(...(sorted.length
+      ? sorted.map(k => el('div', { className: k === STATE.ui.fKey ? 'u' : '', textContent: k, onclick: () => onOpen(k) }))
+      : [el('div', { className: 'sub', textContent: 'KOSONG' })]));
+  };
+
+  const rnPgFileLst = n => renderFileList('pgFileLst', Object.keys(n ? vfsOf(n) : {}), opPgFile);
+
+  const opPgFile = async k => {
+    STATE.ui.fKey = k;
+    const n = $('pgNam')?.value.trim();
+    const proj = STATE.data.pages.find(x => x.name === n) || STATE.ui.dupSrc;
+    const st = n ? vfsOf(n) : {};
+    toggleSubEditor(true, true);
+    if ($('pgFName')) $('pgFName').value = k || 'index.html';
+    if ($('pgHtml')) {
+      if (k && st[k] === null && proj) {
+        say('UNDUH FILE...');
+        st[k] = await fetchLiveFile(proj, k);
+        say('OK');
+      }
+      $('pgHtml').value = k ? (st[k] ?? '') : '';
+    }
+    rnPgFileLst(n);
+  };
+
+  const rnGhFileLst = () => renderFileList('ghFileLst', Object.keys(STATE.ui.ghSha), opGhFile);
+
+  const opGhFile = async k => {
+    STATE.ui.fKey = k;
+    const it = STATE.ui.idx >= 0 ? STATE.data.repos[STATE.ui.idx] : STATE.ui.dupSrc;
+    const br = $('ghBr')?.value.trim() || it?.default_branch || 'main';
+    toggleSubEditor(false, true);
+    if ($('ghFName')) $('ghFName').value = k || 'README.md';
+    STATE.ui.ghFSha = (k && STATE.ui.idx >= 0) ? (STATE.ui.ghSha[k] || '') : '';
+    if ($('ghCode')) {
+      $('ghCode').value = '';
+      if (k && it) {
+        const tok = ++STATE.ui.req;
+        say('UNDUH GITHUB...');
+        const j = await GH.get(it.full_name, k, br).catch(() => null);
+        if (STATE.ui.mode === 1 && STATE.ui.req === tok && $('ghCode')) {
+          if (STATE.ui.idx >= 0) STATE.ui.ghFSha = j?.sha || STATE.ui.ghFSha;
+          $('ghCode').value = j?.content ? b64ToText(j.content) : '';
+          say('OK');
+        }
+      }
+    }
+    rnGhFileLst();
+  };
+
+  const backupGhFile = async (repoFull, br, k, oldSha, newPath, newTxt) => {
+    if (!STATE.ui.ghOld || !oldSha) return;
+    const prev = await GH.get(repoFull, k, br).catch(() => null);
+    if (!prev?.content) return;
+    const prevTxt = b64ToText(prev.content);
+    if (k === newPath && prevTxt === newTxt) return;
+    const b = nextOldName(Object.keys(STATE.ui.ghSha), k);
+    const rOld = await GH.put(repoFull, b, prevTxt, br).catch(() => null);
+    if (rOld?.content?.sha) STATE.ui.ghSha[b] = rOld.content.sha;
+  };
+
+  /* --- SCHEMA-DRIVEN MODULES --- */
+  const SCHEMAS = {
+    profil: {
+      lbl: 'PROFIL',
+      rows: () => STATE.db.profs.map((x, i) => ({ i, c: [x.n] })),
+      fields: it => [
+        { id: 'pNam', ph: 'Nama', val: it?.n || '', req: true },
+        { id: 'pTok', t: 'password', ph: 'Cloudflare API Token...', val: it?.token || '' },
+        { id: 'pPrx', ph: 'URL Worker Proxy (cf-cors-proxy.xxx.workers.dev)', val: it?.proxy || (it?.sub ? `https://${PROXY_WK_NAME}.${it.sub}.workers.dev` : '') },
+        { id: 'pGTok', t: 'password', ph: 'Google OAuth Token (GAS/Sheets)...', val: it?.gTok || '' },
+        { id: 'pGhTok', t: 'password', ph: 'GitHub PAT Token (repo)...', val: it?.ghTok || '' },
+        { id: 'pAct', t: 'tog', txt: '●', tip: 'Aktif', val: !it || it.id === STATE.db.cur }
+      ],
+      acts: () => [
+        { txt: 'WORKER', fn: () => { cp(PROXY_WK_CODE); say(`SKRIP ${PROXY_WK_NAME} DISALIN`); } },
+        { txt: 'SCOPES', fn: () => { cp(GAS_SCOPES); say('SCOPES GAS DISALIN'); } },
+        { txt: 'OAUTH', fn: () => openExt('https://developers.google.com/oauthplayground') },
+        { txt: 'PULL', fn: () => PIPE('PULL', async () => { const s = await syncPull(); syncHeader(); renderList(); say(`PULL ${s}`); }) },
+        { txt: 'PUSH', fn: () => PIPE('PUSH', async () => { const s = await syncPush(); say(`PUSH ${s}`); }) },
+        { txt: 'IMP', act: 'impForm' },
+        { txt: 'CFG', act: 'expCfg' }
+      ],
+      load: async f => { if (f && (hasCf(f) || hasGs(f))) await syncPull(f).catch(() => {}); },
+      save: async v => {
+        const o = STATE.ui.idx >= 0 ? STATE.db.profs[STATE.ui.idx] : null;
+        const px = v.pPrx.trim().replace(/\/+$/, '');
+        const mSub = px.match(/^(?:https?:\/\/)?[^.]+\.([^.]+)\.workers\.dev/i);
+        const sub = mSub ? mSub[1] : (o?.sub || '');
+        const probe = { accId: o?.accId || '', token: v.pTok, proxy: px, sub };
+        const acc = v.pTok ? (probe.accId || (await CF.accList(probe).catch(() => []))[0]?.id || '') : (o?.accId || '');
+        const sub2 = sub || (v.pTok && acc ? await CF.subGet({ ...probe, accId: acc }).catch(() => '') : '');
+        const ghUser = v.pGhTok ? (o?.ghUser || await GH.user({ ...defaultProfile(), ghTok: v.pGhTok }).catch(() => '')) : (o?.ghUser || '');
+        const pv = o?.v || 0;
+        const ob = {
+          ...defaultProfile(), ...o, id: o?.id || 'p' + Date.now().toString(36),
+          n: v.pNam, accId: acc, token: v.pTok, proxy: px, sub: sub2,
+          gTok: v.pGTok, ghTok: v.pGhTok, ghUser, prev: pv, v: pv + 1
+        };
+        o ? (STATE.db.profs[STATE.ui.idx] = ob) : STATE.db.profs.push(ob);
+        if (v.pAct || !STATE.db.cur) STATE.db.cur = ob.id;
+        await syncPush().catch(() => {});
+      },
+      del: async (i, sd = true) => {
+        const rm = STATE.db.profs[i];
+        if (rm?.id) STATE.db.del.push(rm.id);
+        STATE.db.profs.splice(i, 1);
+        if (!STATE.db.profs.some(p => p.id === STATE.db.cur)) STATE.db.cur = STATE.db.profs[0]?.id || '';
+        await saveIdb();
+        if (sd) await syncPush().catch(() => {});
+      }
+    },
+
+    pages: {
+      lbl: 'PAGES',
+      rows: () => STATE.data.pages.map((x, i) => ({ i, c: [x.name] })),
+      fields: it => {
+        const b = it ? getBind('pg', it.name) : {};
+        return [
+          { id: 'pgNam', ph: 'Nama Project (slug)', val: it?.name || '', req: true, ro: !!it },
+          { id: 'pgWk', t: 'sel', opts: optList('WORKER', STATE.data.workers, 'id', 'id'), val: b.wk || '' },
+          { id: 'pgD1', t: 'sel', opts: optList('D1', STATE.data.d1, 'uuid', 'name'), val: b.d1 || '' },
+          { id: 'pgOld', t: 'tog', txt: 'OLD', tip: 'Tidak Menimpa File Lama (_old)', val: STATE.ui.pgOld },
+          { id: 'pgBr', ph: 'Branch (mis. main)', val: it?.production_branch || b.br || 'main' },
+          { id: 'pgFName', ph: 'Path File (mis. index.html / assets/app.js)...', val: 'index.html' },
+          { id: 'pgHtml', t: 'ta', ph: 'Isi HTML / teks...', val: '' }
+        ];
+      },
+      acts: () => [
+        { id: 'bFBack2', txt: '<', tip: 'Kembali', fn: () => { STATE.ui.fKey = ''; toggleSubEditor(true, false); rnPgFileLst($('pgNam')?.value.trim()); } },
+        {
+          id: 'bFSv', txt: '✓', tip: 'Simpan File', cls: 'u',
+          fn: () => PIPE('SIMPAN FILE', async () => {
+            const rawN = $('pgNam')?.value.trim();
+            const n = slugify(rawN || 'draft') || 'draft';
+            const tgt = cleanPath($('pgFName')?.value);
+            if (!tgt) throw new Error('PATH KOSONG');
+            if (!$('pgNam')?.value.trim()) $('pgNam').value = n;
+            await commitVfs(n, tgt, $('pgHtml')?.value ?? '', STATE.ui.fKey);
+            STATE.ui.fKey = '';
+            toggleSubEditor(true, false);
+            rnPgFileLst(n);
+            say(`FILE ${tgt} DISIMPAN${STATE.ui.pgOld ? ' (OLD)' : ''} - KLIK ✓ FOOTER UNTUK DEPLOY`);
+          })
+        },
+        {
+          id: 'bFDl', txt: '×', tip: 'Hapus File',
+          fn: () => !STATE.ui.cfmFile
+            ? (STATE.ui.cfmFile = 1, $('bFDl').textContent = '?', $('bFDl').classList.add('u'), restyleAll())
+            : PIPE('HAPUS FILE', async () => {
+                const n = $('pgNam')?.value.trim(), k = STATE.ui.fKey;
+                if (!n || !k) return;
+                delete vfsOf(n)[k];
+                STATE.ui.fKey = '';
+                toggleSubEditor(true, false);
+                rnPgFileLst(n);
+                const proj = STATE.data.pages.find(x => x.name === n);
+                const tasks = proj ? await buildDeployTasks(proj) : [];
+                if (proj && tasks.length) {
+                  const r0 = await CF.pgDeploy(n, tasks, $('pgBr')?.value.trim() || 'main');
+                  if (r0?.id) await CF.pgWait(n, r0.id);
+                }
+                await syncPush().catch(() => {});
+                await loadAll();
+                say('FILE DIHAPUS');
+              })
+        },
+        { id: 'bFImp', txt: 'IMP', fn: () => triggerFileInput(false, true, '*/*') },
+        {
+          id: 'bFExp', txt: 'EXP',
+          fn: () => PIPE('EXP', async () => {
+            const n = $('pgNam')?.value.trim(), st = n ? vfsOf(n) : {}, keys = Object.keys(st);
+            if (!keys.length) throw new Error('FILE KOSONG');
+            const k = STATE.ui.fKey && st[STATE.ui.fKey] !== undefined ? STATE.ui.fKey : keys[0];
+            const proj = STATE.data.pages.find(x => x.name === n) || STATE.ui.dupSrc;
+            const txt = st[k] === null && proj ? await fetchLiveFile(proj, k) : (st[k] ?? '');
+            dl(k.split('/').pop() || 'index.html', txt, 'text/html');
+            say('EXP OK');
+          })
+        }
+      ],
+      onOpen: async it => {
+        STATE.ui.fKey = '';
+        const f = $('frm');
+        if (f && !$('pgFileLst')) f.insertBefore(el('div', { id: 'pgFileLst' }), $('pgBr'));
+        toggleSubEditor(true, false);
+        rnPgFileLst(it?.name || '');
+        if (!it) return;
+        say('MEMUAT FILE CLOUD...');
+        await syncCloudFiles(it);
+        rnPgFileLst(it.name);
+        say('OK');
+      },
+      load: loadAll,
+      save: async v => {
+        STATE.ui.pgOld = v.pgOld;
+        const ex = STATE.ui.idx >= 0 ? STATE.data.pages[STATE.ui.idx] : null;
+        const src = !ex ? STATE.ui.dupSrc : null;
+        const n = ex ? ex.name : slugify(v.pgNam);
+        if (!n) throw new Error('NAMA PROJECT INVALID');
+        const br = v.pgBr || 'main';
+        if (src?.name) {
+          await syncCloudFiles(src).catch(() => {});
+          const srcVfs = vfsOf(src.name), dstVfs = vfsOf(n);
+          for (const [k, val] of Object.entries(srcVfs)) {
+            if (!(k in dstVfs) || dstVfs[k] === null) {
+              dstVfs[k] = val === null ? (srcVfs[k] = await fetchLiveFile(src, k)) : val;
+            }
+          }
+        }
+        const proj = ex || await CF.pgAdd(n, br);
+
+        if (STATE.ui.fEdit) {
+          const tgt = cleanPath($('pgFName')?.value);
+          if (!tgt) throw new Error('PATH KOSONG');
+          await commitVfs(n, tgt, $('pgHtml')?.value ?? '', STATE.ui.fKey);
+        }
+
+        await CF.pgBind(n, {
+          wk: v.pgWk,
+          d1: v.pgD1,
+          br: ex && br !== (ex.production_branch || 'main') ? br : ''
+        });
+
+        setBind('pg', n, { wk: v.pgWk, d1: v.pgD1, br });
+        const tasks = await buildDeployTasks(proj, src);
+        let liveUrl = '';
+        if (tasks.length) {
+          const r0 = await CF.pgDeploy(n, tasks, br);
+          const res = (r0?.id ? await CF.pgWait(n, r0.id) : null) || r0;
+          if (res?.latest_stage?.status === 'failure') throw new Error(`BUILD GAGAL (${res?.latest_stage?.name || ''})`);
+          liveUrl = proj?.subdomain ? `https://${proj.subdomain}` : `https://${n}.pages.dev`;
+        }
+        await syncPush().catch(() => {});
+        await loadAll();
+        return liveUrl ? `LIVE @ ${br}: ${liveUrl}` : 'OK';
+      },
+      del: async (i, rl = true) => {
+        const t = STATE.data.pages[i];
+        if (!t) return;
+        delete STATE.db.vfs[vfsKey(t.name)];
+        delBind('pg', t.name, 'pg');
+        await CF.pgDel(t.name);
+        if (rl) await loadAll();
+      }
+    },
+
+    github: {
+      lbl: 'GITHUB',
+      rows: () => STATE.data.repos.map((x, i) => ({ i, c: [x.name] })),
+      fields: it => {
+        const b = it ? getBind('gh', it.full_name) : {};
+        return [
+          { id: 'ghNam', ph: 'Nama Repo (slug)', val: it?.name || '', req: true, ro: !!it },
+          { id: 'ghPriv', t: 'tog', txt: 'PRIV', tip: 'Private Repo', val: !!it?.private },
+          { id: 'ghGhp', t: 'tog', txt: 'GHP', tip: 'Aktifkan GitHub Pages', val: !!it?.has_pages },
+          { id: 'ghOld', t: 'tog', txt: 'OLD', tip: 'Tidak Menimpa File Lama (_old)', val: STATE.ui.ghOld },
+          { id: 'ghBr', ph: 'Branch (mis. main)', val: it?.default_branch || b.br || 'main' },
+          { id: 'ghFName', ph: 'Path File (mis. index.html / README.md)...', val: 'README.md' },
+          { id: 'ghCode', t: 'ta', ph: 'Isi file repo...', val: '' }
+        ];
+      },
+      acts: it => [
+        { id: 'bGBack', txt: '<', tip: 'Kembali', fn: () => { STATE.ui.fKey = ''; toggleSubEditor(false, false); rnGhFileLst(); } },
+        {
+          id: 'bGSv', txt: '✓', tip: 'Commit File', cls: 'u',
+          fn: () => PIPE('COMMIT', async () => {
+            if (!it) throw new Error('SIMPAN REPO DULU');
+            const path = cleanPath($('ghFName')?.value);
+            const br = $('ghBr')?.value.trim() || it.default_branch || 'main';
+            const txt = $('ghCode')?.value ?? '';
+            if (!path) throw new Error('PATH KOSONG');
+            if (STATE.ui.fKey && STATE.ui.fKey !== path && STATE.ui.ghSha[STATE.ui.fKey]) {
+              await backupGhFile(it.full_name, br, STATE.ui.fKey, STATE.ui.ghSha[STATE.ui.fKey], path, txt);
+              await GH.rm(it.full_name, STATE.ui.fKey, br, STATE.ui.ghSha[STATE.ui.fKey]).catch(() => {});
+              delete STATE.ui.ghSha[STATE.ui.fKey];
+            } else if (STATE.ui.ghSha[path]) {
+              await backupGhFile(it.full_name, br, path, STATE.ui.ghSha[path], path, txt);
+            }
+            const res = await GH.put(it.full_name, path, txt, br, STATE.ui.ghFSha || STATE.ui.ghSha[path] || '');
+            STATE.ui.ghSha[path] = res?.content?.sha || '';
+            STATE.ui.fKey = '';
+            toggleSubEditor(false, false);
+            rnGhFileLst();
+            say(`COMMIT ${path}${STATE.ui.ghOld ? ' (OLD)' : ''} OK`);
+          })
+        },
+        {
+          id: 'bGDl', txt: '×', tip: 'Hapus File',
+          fn: () => !STATE.ui.cfmFile
+            ? (STATE.ui.cfmFile = 1, $('bGDl').textContent = '?', $('bGDl').classList.add('u'), restyleAll())
+            : PIPE('HAPUS FILE', async () => {
+                const k = STATE.ui.fKey, br = $('ghBr')?.value.trim() || it?.default_branch || 'main';
+                if (!it || !k) return;
+                const sha = STATE.ui.ghFSha || STATE.ui.ghSha[k] || (await GH.get(it.full_name, k, br).catch(() => null))?.sha;
+                if (sha) await GH.rm(it.full_name, k, br, sha);
+                delete STATE.ui.ghSha[k];
+                STATE.ui.fKey = '';
+                toggleSubEditor(false, false);
+                rnGhFileLst();
+                say('FILE DIHAPUS');
+              })
+        },
+        { id: 'bGImp', txt: 'IMP', fn: () => triggerFileInput(false, true, '*/*') },
+        {
+          id: 'bGExp', txt: 'EXP',
+          fn: () => PIPE('EXP', async () => {
+            const path = cleanPath($('ghFName')?.value) || 'README.md';
+            dl(path.split('/').pop() || 'file.txt', $('ghCode')?.value ?? '', 'text/plain');
+            say('EXP OK');
+          })
+        }
+      ],
+      onOpen: async it => {
+        STATE.ui.fKey = '';
+        STATE.ui.ghSha = {};
+        STATE.ui.ghFSha = '';
+        const f = $('frm');
+        if (f && !$('ghFileLst')) f.insertBefore(el('div', { id: 'ghFileLst' }), $('ghBr'));
+        toggleSubEditor(false, false);
+        rnGhFileLst();
+        if (!it) return;
+        const tok = ++STATE.ui.req;
+        say('MEMUAT TREE GITHUB...');
+        const items = await GH.tree(it.full_name, it.default_branch || 'main');
+        if (STATE.ui.mode === 1 && STATE.ui.req === tok) {
+          items.forEach(x => STATE.ui.ghSha[x.path] = x.sha);
+          rnGhFileLst();
+          say('OK');
+        }
+      },
+      load: loadAll,
+      save: async v => {
+        STATE.ui.ghOld = v.ghOld;
+        const ex = STATE.ui.idx >= 0 ? STATE.data.repos[STATE.ui.idx] : null;
+        const src = !ex ? STATE.ui.dupSrc : null;
+        const n = ex ? ex.name : slugify(v.ghNam, true);
+        if (!n) throw new Error('NAMA REPO INVALID');
+        const repo = ex || await GH.add(n, v.ghPriv);
+        const br = v.ghBr || repo.default_branch || 'main';
+        const srcBr = src?.default_branch || 'main';
+        const skipPath = STATE.ui.fEdit ? cleanPath($('ghFName')?.value) : '';
+        if (src?.full_name && repo.full_name) {
+          const items = Object.keys(STATE.ui.ghSha).length ? Object.keys(STATE.ui.ghSha) : (await GH.tree(src.full_name, srcBr)).map(x => x.path);
+          for (const k of items) {
+            if (k === skipPath) continue;
+            const j = await GH.get(src.full_name, k, srcBr).catch(() => null);
+            if (j && typeof j.content === 'string') {
+              const exDst = await GH.get(repo.full_name, k, br).catch(() => null);
+              await GH.put(repo.full_name, k, b64ToText(j.content), br, exDst?.sha || '').catch(() => {});
+            }
+          }
+        }
+        if (STATE.ui.fEdit && repo.full_name) {
+          const path = cleanPath($('ghFName')?.value);
+          const txt = $('ghCode')?.value ?? '';
+          if (!path) throw new Error('PATH KOSONG');
+          if (ex && STATE.ui.fKey && STATE.ui.fKey !== path && STATE.ui.ghSha[STATE.ui.fKey]) {
+            await backupGhFile(repo.full_name, br, STATE.ui.fKey, STATE.ui.ghSha[STATE.ui.fKey], path, txt);
+            await GH.rm(repo.full_name, STATE.ui.fKey, br, STATE.ui.ghSha[STATE.ui.fKey]).catch(() => {});
+          } else if (ex && STATE.ui.ghSha[path]) {
+            await backupGhFile(repo.full_name, br, path, STATE.ui.ghSha[path], path, txt);
+          }
+          const exDst = !ex ? await GH.get(repo.full_name, path, br).catch(() => null) : null;
+          const targetSha = ex ? (STATE.ui.ghFSha || STATE.ui.ghSha[path] || '') : (exDst?.sha || '');
+          await GH.put(repo.full_name, path, txt, br, targetSha);
+        }
+        if (repo.full_name && !!ex?.has_pages !== v.ghGhp) await GH.pages(repo.full_name, v.ghGhp, br).catch(() => {});
+        setBind('gh', repo.full_name, { br });
+        await syncPush().catch(() => {});
+        await loadAll();
+      },
+      del: async (i, rl = true) => {
+        const t = STATE.data.repos[i];
+        if (!t) return;
+        delBind('gh', t.full_name);
+        await GH.del(t.full_name);
+        if (rl) await loadAll();
+      }
+    },
+
+    workers: {
+      lbl: 'WORKER',
+      rows: () => STATE.data.workers.map((x, i) => ({ i, c: [x.id] })),
+      fields: it => {
+        const b = it ? getBind('wk', it.id) : {};
+        return [
+          { id: 'wkNam', ph: 'Nama Worker (slug)', val: it?.id || '', req: true, ro: !!it },
+          { id: 'wkD1', t: 'sel', opts: optList('D1', STATE.data.d1, 'uuid', 'name'), val: it?.d1 || b.d1 || '' },
+          { id: 'wkPg', t: 'sel', opts: optList('PAGES', STATE.data.pages, 'name', 'name'), val: b.pg || '' },
+          { id: 'wkCode', t: 'ta', ph: 'worker.js (ES Module)...', val: '' }
+        ];
+      },
+      acts: it => [
+        ...(it ? [{ txt: 'URL', fn: () => { cp(`https://${encodeURIComponent(it.id)}.${P().sub || 'workers'}.workers.dev`); say('OK'); } }] : []),
+        { txt: 'EXP', act: 'expF' },
+        { txt: 'IMP', act: 'impForm' }
+      ],
+      onOpen: it => {
+        if (!it) return;
+        const tok = ++STATE.ui.req;
+        CF.wkGet(it.id)
+          .then(c => { if (STATE.ui.mode === 1 && STATE.ui.req === tok && $('wkCode')) { $('wkCode').value = c; say('OK'); } })
+          .catch(e => { if (STATE.ui.mode === 1 && STATE.ui.req === tok && $('wkCode')) $('wkCode').value = `// ${e.message}`; });
+      },
+      load: async () => {
+        const p = P();
+        if (hasCf(p) && !p.sub) p.sub = await CF.subGet(p).catch(() => '');
+        await loadAll();
+      },
+      save: async v => {
+        const ex = STATE.ui.idx >= 0 ? STATE.data.workers[STATE.ui.idx] : null;
+        const src = !ex ? STATE.ui.dupSrc : null;
+        const n = ex ? ex.id : slugify(v.wkNam);
+        if (!n) throw new Error('NAMA WORKER INVALID');
+        const code = v.wkCode || (src?.id ? await CF.wkGet(src.id).catch(() => '') : '');
+        await CF.wkPut(n, code, v.wkD1, v.wkPg);
+        setBind('wk', n, { d1: v.wkD1, pg: v.wkPg });
+        await syncPush().catch(() => {});
+        await loadAll();
+      },
+      del: async (i, rl = true) => {
+        const t = STATE.data.workers[i];
+        if (!t) return;
+        delBind('wk', t.id, 'wk');
+        await CF.wkDel(t.id);
+        if (rl) await loadAll();
+      }
+    },
+
+    d1: {
+      lbl: 'D1',
+      rows: () => STATE.data.d1.map((x, i) => ({ i, c: [x.name] })),
+      fields: it => {
+        const b = it ? getBind('d1', it.uuid) : {};
+        return [
+          { id: 'd1Nam', ph: 'Nama Database D1', val: it?.name || '', req: true, ro: !!it },
+          { id: 'd1Wk', t: 'sel', opts: optList('WORKER', STATE.data.workers, 'id', 'id'), val: b.wk || '' },
+          { id: 'd1Pg', t: 'sel', opts: optList('PAGES', STATE.data.pages, 'name', 'name'), val: b.pg || '' },
+          ...(it ? [{ id: 'd1Sql', t: 'ta', ph: 'SQL Query (SELECT/CREATE/INSERT)...', val: '' }] : [])
+        ];
+      },
+      acts: it => it ? [
+        {
+          txt: 'SQL', cls: 'u',
+          fn: () => PIPE('SQL', async () => {
+            const q = $('d1Sql')?.value.trim();
+            if (!q) throw new Error('SQL KOSONG');
+            const r = await CF.d1Sql(it.uuid, q);
+            $('d1Sql').value = JSON.stringify(r, null, 2);
+            say('OK');
+          })
+        },
+        { txt: 'UUID', fn: () => { cp(it.uuid); say('OK'); } }
+      ] : [],
+      load: loadAll,
+      save: async v => {
+        const ex = STATE.ui.idx >= 0 ? STATE.data.d1[STATE.ui.idx] : null;
+        const id = ex?.uuid || (await CF.d1Add(v.d1Nam))?.uuid;
+        if (id) {
+          if (v.d1Wk) {
+            const c = await CF.wkGet(v.d1Wk).catch(() => '');
+            await CF.wkPut(v.d1Wk, c, id, getBind('wk', v.d1Wk).pg || '');
+          }
+          if (v.d1Pg) {
+            await CF.pgBind(v.d1Pg, { d1: id });
+            setBind('pg', v.d1Pg, { ...getBind('pg', v.d1Pg), d1: id });
+          }
+          setBind('d1', id, { wk: v.d1Wk, pg: v.d1Pg });
+          await syncPush().catch(() => {});
+        }
+        await loadAll();
+      },
+      del: async (i, rl = true) => {
+        const t = STATE.data.d1[i];
+        if (!t) return;
+        delBind('d1', t.uuid, 'd1');
+        await CF.d1Del(t.uuid);
+        if (rl) await loadAll();
+      }
+    },
+
+    scripts: {
+      lbl: 'SCRIPT',
+      rows: () => STATE.data.scripts.map((x, i) => ({ i, c: [x.name] })),
+      fields: it => {
+        const b = it ? getBind('gs', it.id) : {};
+        return [
+          { id: 'gsNam', ph: 'Nama Apps Script', val: it?.name || '', req: true },
+          { id: 'gsAct', t: 'tog', txt: '●', tip: 'Aktif', val: !it || it.id === P().scriptId },
+          { id: 'gsBind', t: 'sel', opts: optList('SHEET', STATE.data.spreadsheets, 'id', 'name'), val: boundSheet(it)?.id || b.ss || '' },
+          { id: 'gsCode', t: 'ta', ph: 'Code.gs...', val: '' }
+        ];
+      },
+      acts: it => [
+        ...(it ? [
+          { txt: 'WEB', fn: () => { cp(`https://script.google.com/macros/s/${encodeURIComponent(it.id)}/exec`); say('OK'); } },
+          { txt: 'UJI', fn: () => { cp(`https://script.google.com/macros/s/${encodeURIComponent(it.id)}/dev`); say('OK'); } },
+          { txt: 'ID', fn: () => { cp(it.id); say('OK'); } }
+        ] : []),
+        { txt: 'EXP', act: 'expF' },
+        { txt: 'IMP', act: 'impForm' }
+      ],
+      onOpen: it => {
+        if (!it) return;
+        const tok = ++STATE.ui.req;
+        if (!boundSheet(it)) {
+          gApi(`${URLS.SCR}/${encodeURIComponent(it.id)}`).then(j => {
+            if (j.parentId && STATE.ui.mode === 1 && STATE.ui.req === tok && $('gsBind')) {
+              $('gsBind').appendChild(el('option', { value: j.parentId, textContent: j.parentId }));
+              $('gsBind').value = j.parentId;
+            }
+          }).catch(() => {});
+        }
+        GS.gsGet(it.id)
+          .then(c => { if (STATE.ui.mode === 1 && STATE.ui.req === tok && $('gsCode')) { $('gsCode').value = c; say('OK'); } })
+          .catch(e => { if (STATE.ui.mode === 1 && STATE.ui.req === tok && $('gsCode')) $('gsCode').value = `// ${e.message}`; });
+      },
+      load: loadAll,
+      save: async v => {
+        const p = P(), ex = STATE.ui.idx >= 0 ? STATE.data.scripts[STATE.ui.idx] : null;
+        const src = !ex ? STATE.ui.dupSrc : null;
+        const id = ex
+          ? (await GS.patch(ex.id, { name: v.gsNam }), ex.id)
+          : (await gApi(URLS.SCR, { method: 'POST', body: JSON.stringify({ title: v.gsNam, ...(v.gsBind ? { parentId: v.gsBind } : {}) }) })).scriptId;
+        const code = v.gsCode || (src?.id ? await GS.gsGet(src.id).catch(() => '') : '');
+        await GS.gsPut(id, code);
+        if (!ex && v.gsBind) {
+          STATE.data.scripts.unshift({ id, name: v.gsNam, parents: [v.gsBind] });
+          setBind('ss', v.gsBind, { ...getBind('ss', v.gsBind), gs: id });
+        }
+        if (v.gsAct) p.scriptId = id;
+        setBind('gs', id, { ss: v.gsBind });
+        await syncPush().catch(() => {});
+        await loadAll();
+      },
+      del: async (i, rl = true) => {
+        const p = P(), t = STATE.data.scripts[i];
+        if (!t) return;
+        await GS.patch(t.id, { trashed: true });
+        STATE.data.scripts.splice(i, 1);
+        if (p.scriptId === t.id) p.scriptId = '';
+        delBind('gs', t.id, 'gs');
+        if (rl) await loadAll();
+      }
+    },
+
+    spreadsheets: {
+      lbl: 'SHEETS',
+      rows: () => STATE.data.spreadsheets.map((x, i) => ({ i, c: [x.name] })),
+      fields: it => {
+        const b = it ? getBind('ss', it.id) : {};
+        return [
+          { id: 'ssNam', ph: 'Nama Spreadsheet', val: it?.name || '', req: true },
+          { id: 'ssAct', t: 'tog', txt: '●', tip: 'Aktif', val: !it || it.id === P().ssId },
+          { id: 'ssGs', t: 'sel', opts: optList('SCRIPT', STATE.data.scripts, 'id', 'name'), val: (STATE.data.scripts.find(s => (s.parents || []).includes(it?.id)) || {}).id || b.gs || '' }
+        ];
+      },
+      acts: it => it ? [
+        { txt: 'ID', fn: () => { cp(it.id); say('OK'); } },
+        {
+          txt: '+SCRIPT', cls: 'u',
+          fn: () => PIPE('+SCRIPT', async () => {
+            const title = `Script_${it.name}`;
+            const r = await gApi(URLS.SCR, { method: 'POST', body: JSON.stringify({ title, parentId: it.id }) });
+            const sid = r.scriptId;
+            await GS.gsPut(sid, 'function onOpen() {\n  SpreadsheetApp.getUi().createMenu("Custom").addItem("Run", "run").addToUi();\n}\nfunction run() {}');
+            const ni = STATE.data.scripts.findIndex(s => s.id === sid);
+            const item = { id: sid, name: title, parents: [it.id] };
+            ni >= 0 ? (STATE.data.scripts[ni] = item) : STATE.data.scripts.unshift(item);
+            P().scriptId = sid;
+            setBind('ss', it.id, { ...getBind('ss', it.id), gs: sid });
+            await saveIdb();
+            await syncPush().catch(() => {});
+            $('q').value = '';
+            STATE.ui.tb = 'scripts';
+            syncHeader();
+            openForm(0);
+            say('SCRIPT TERTANAM OK');
+          })
+        }
+      ] : [],
+      load: loadAll,
+      save: async v => {
+        const p = P(), ex = STATE.ui.idx >= 0 ? STATE.data.spreadsheets[STATE.ui.idx] : null;
+        const src = !ex ? STATE.ui.dupSrc : null;
+        const id = ex
+          ? (await GS.patch(ex.id, { name: v.ssNam }), ex.id)
+          : src?.id
+            ? (await GS.copy(src.id, v.ssNam)).id
+            : (await gApi(URLS.SHT, { method: 'POST', body: JSON.stringify({ properties: { title: v.ssNam } }) })).spreadsheetId;
+        if (v.ssAct) p.ssId = id;
+        setBind('ss', id, { gs: v.ssGs });
+        await syncPush().catch(() => {});
+        await loadAll();
+      },
+      del: async (i, rl = true) => {
+        const p = P(), t = STATE.data.spreadsheets[i];
+        if (!t) return;
+        await GS.patch(t.id, { trashed: true });
+        if (p.ssId === t.id) p.ssId = '';
+        delBind('ss', t.id, 'ss');
+        if (rl) await loadAll();
+      }
+    }
+  };
+
+  /* --- MAIN UI CONTROLLER --- */
+  const triggerFileInput = (dir = false, multi = false, accept = '') => {
+    const inp = $('impF');
+    inp.webkitdirectory = dir;
+    inp.multiple = multi;
+    inp.accept = accept;
+    inp.value = '';
+    inp.click();
+  };
+
+  const setView = mode => {
+    STATE.ui.mode = mode;
+    $('lst').hidden = mode !== 0;
+    $('frm').hidden = mode !== 1;
+    ['st', 'bSync', 'bDelFlt'].forEach(i => $(i).hidden = mode !== 0);
+    $('bFBack').hidden = $('sv').hidden = mode !== 1;
+    const hasExt = mode === 1 && STATE.ui.idx >= 0 && ['pages', 'github', 'scripts', 'spreadsheets'].includes(STATE.ui.tb);
+    $('dp').hidden = $('dl').hidden = mode !== 1 || STATE.ui.idx < 0;
+    $('opn').hidden = !hasExt;
+    $('bFDir').hidden = !(mode === 1 && (STATE.ui.tb === 'pages' || (STATE.ui.tb === 'github' && (STATE.ui.idx >= 0 || STATE.ui.dupSrc))));
+    rstCfm();
+  };
+
+  const syncHeader = () => {
+    const k = $('q').value.trim().toLowerCase();
+    const s = $('st'), cur = s.value || STATE.ui.tb;
+    s.replaceChildren();
+    Object.entries(SCHEMAS).forEach(([key, val]) => {
+      if (!k || val.lbl.toLowerCase().includes(k) || key.includes(k)) {
+        s.appendChild(el('option', { value: key, textContent: val.lbl, selected: key === cur }));
+      }
+    });
+    if (s.value) STATE.ui.tb = s.value;
+    say(`READY - ${STATE.ui.cfg}${P().n ? ` [${P().n}]` : ''}`);
+  };
+
+  const getFilteredRows = () => {
+    const k = $('q').value.trim().toLowerCase();
+    return SCHEMAS[STATE.ui.tb].rows().filter(o => !k || String(o.c[0] ?? '').toLowerCase().includes(k));
+  };
+
+  const renderList = () => {
+    setView(0);
+    const srt = $('srt'), list = [...getFilteredRows()];
+    srt.classList.toggle('u', !!STATE.ui.sDir);
+    srt.textContent = STATE.ui.sDir ? 'v' : '^';
+    if (STATE.ui.sDir) list.sort((a, b) => String(b.c[0] || '').localeCompare(String(a.c[0] || '')));
+    const vis = list.slice(0, STATE.ui.lim);
+    const nodes = vis.length
+      ? vis.map(o => el('div', { act: 'op', dataset: { i: o.i }, textContent: String(o.c[0] ?? '') }))
+      : [el('div', { textContent: 'KOSONG' })];
+    if (list.length > STATE.ui.lim) {
+      nodes.push(el('button', { type: 'button', act: 'more', textContent: `+${Math.min(BATCH_SIZE, list.length - STATE.ui.lim)}` }));
+    }
+    $('lst').replaceChildren(...nodes);
+  };
+
+  const openForm = (idx = -1) => {
+    STATE.ui.idx = idx;
+    STATE.ui.dupSrc = null;
+    const f = $('frm'), schema = SCHEMAS[STATE.ui.tb];
+    f.replaceChildren();
+    const it = idx >= 0 ? listOf()[idx] : null;
+
+    (schema.fields?.(it) || []).forEach(fd => {
+      if (fd.t === 'tog') {
+        const b = el('button', { id: fd.id, type: 'button', className: fd.val ? 'u' : '', textContent: fd.txt, title: fd.tip || '', dataset: { val: fd.val ? '1' : '0' } });
+        b.onclick = () => {
+          const nx = b.dataset.val !== '1';
+          b.dataset.val = nx ? '1' : '0';
+          b.classList.toggle('u', nx);
+          if (fd.id === 'pgOld') STATE.ui.pgOld = nx;
+          if (fd.id === 'ghOld') STATE.ui.ghOld = nx;
+          restyleAll();
+        };
+        f.appendChild(b);
+      } else if (fd.t === 'sel') {
+        f.appendChild(el('select', { id: fd.id }, fd.opts.map(o => el('option', { value: o.v, textContent: o.t, selected: o.v === fd.val }))));
+      } else if (fd.t === 'ta') {
+        f.appendChild(el('textarea', { id: fd.id, placeholder: fd.ph || '', value: fd.val ?? '' }));
+      } else {
+        f.appendChild(el('input', { id: fd.id, type: fd.t || 'text', placeholder: fd.ph || '', value: fd.val ?? '', readOnly: !!fd.ro }));
+      }
+    });
+
+    (schema.acts?.(it) || []).forEach(a => f.appendChild(el('button', { id: a.id || '', type: 'button', className: a.cls || '', textContent: a.txt, title: a.tip || '', act: a.act, onclick: a.fn })));
+    schema.onOpen?.(it);
+    setView(1);
+    restyleAll();
+  };
+
+  const navigateTab = (tb, quiet = false, force = false) => {
+    STATE.ui.tb = tb;
+    STATE.ui.lim = BATCH_SIZE;
+    syncHeader();
+    return PIPE(quiet ? '' : tb.toUpperCase(), async () => {
+      await SCHEMAS[tb].load(force);
+      syncHeader();
+      renderList();
+    });
+  };
+
+  /* --- GLOBAL ACTIONS --- */
+  const ACTIONS = {
+    reload: () => location.reload(),
+    sync: () => navigateTab(STATE.ui.tb, false, true),
+    add: () => {
+      if (STATE.ui.mode === 1 && STATE.ui.tb === 'pages') return opPgFile('');
+      if (STATE.ui.mode === 1 && STATE.ui.tb === 'github' && (STATE.ui.idx >= 0 || STATE.ui.dupSrc)) return opGhFile('');
+      openForm(-1);
+    },
+    op: e => openForm(+e.dataset.i),
+    more: () => { STATE.ui.lim += BATCH_SIZE; renderList(); },
+    grid: e => { STATE.ui.grid ^= 1; $('lst').classList.toggle('g', !!STATE.ui.grid); e.classList.toggle('u', !!STATE.ui.grid); },
+    sort: () => { STATE.ui.sDir ^= 1; renderList(); },
+    back: () => { STATE.ui.req++; STATE.ui.dupSrc = null; syncHeader(); renderList(); },
+    dirF: () => triggerFileInput(true, true, ''),
+    impForm: () => triggerFileInput(false, false, ''),
+    openF: () => {
+      const it = STATE.ui.idx >= 0 ? listOf()[STATE.ui.idx] : null;
+      if (!it) return;
+      const ghpOn = $('ghGhp') ? $('ghGhp').dataset.val === '1' : !!it.has_pages;
+      const urlMap = {
+        pages: it.subdomain ? `https://${it.subdomain}` : `https://${it.name}.pages.dev`,
+        github: ghpOn ? GH.pagesUrl(it) : it.html_url,
+        scripts: `https://script.google.com/d/${encodeURIComponent(it.id)}/edit`,
+        spreadsheets: `https://docs.google.com/spreadsheets/d/${encodeURIComponent(it.id)}/edit`
+      };
+      openExt(urlMap[STATE.ui.tb]);
+    },
+    svF: () => {
+      const schema = SCHEMAS[STATE.ui.tb], it = STATE.ui.idx >= 0 ? listOf()[STATE.ui.idx] : null, vals = {};
+      try {
+        for (const fd of (schema.fields?.(it) || [])) {
+          const n = $(fd.id);
+          if (!n) continue;
+          if (fd.t === 'tog') vals[fd.id] = n.dataset.val === '1';
+          else {
+            const x = fd.t === 'ta' ? n.value : n.value.trim();
+            if (fd.req && !x) { n.focus(); throw new Error(`${fd.ph || fd.id} WAJIB`); }
+            vals[fd.id] = x;
+          }
+        }
+      } catch (e) {
+        return say('ERR: ' + e.message);
+      }
+      return PIPE('SIMPAN', async () => {
+        const msg = await schema.save(vals);
+        STATE.ui.dupSrc = null;
+        syncHeader();
+        renderList();
+        say(msg || 'OK');
+      });
+    },
+    dupF: () => PIPE('DUPLIKAT', async () => {
+      const src = STATE.ui.idx >= 0 ? listOf()[STATE.ui.idx] : null;
+      STATE.ui.req++;
+      STATE.ui.dupSrc = src;
+      STATE.ui.fKey = '';
+      STATE.ui.ghFSha = '';
+      const n = $('pNam') || $('pgNam') || $('ghNam') || $('wkNam') || $('d1Nam') || $('gsNam') || $('ssNam');
+      const oldN = n?.value.trim() || '';
+      const newN = `${oldN || 'baru'}-copy`;
+      if (n) { n.readOnly = false; n.value = newN; }
+      STATE.ui.idx = -1;
+      $('dp').hidden = $('dl').hidden = $('opn').hidden = true;
+      if ($('bFDir')) $('bFDir').hidden = STATE.ui.tb !== 'pages';
+      document.querySelectorAll('#frm button').forEach(b => ['URL', 'ID', 'SQL', 'UUID', 'WEB', 'UJI', '+SCRIPT'].includes(b.textContent) && b.remove());
+      if ($('d1Sql')) $('d1Sql').remove();
+      if (STATE.ui.tb === 'pages' && src?.name) {
+        const dstVfs = vfsOf(newN);
+        Object.entries(vfsOf(src.name)).forEach(([k, v]) => { if (!(k in dstVfs)) dstVfs[k] = v; });
+        rnPgFileLst(newN);
+      } else if (STATE.ui.tb === 'github' && $('ghFileLst')) {
+        rnGhFileLst();
+      } else if (STATE.ui.tb === 'workers' && src?.id && $('wkCode') && !$('wkCode').value) {
+        $('wkCode').value = await CF.wkGet(src.id).catch(() => '');
+      } else if (STATE.ui.tb === 'scripts' && src?.id && $('gsCode') && !$('gsCode').value) {
+        $('gsCode').value = await GS.gsGet(src.id).catch(() => '');
+      }
+      restyleAll();
+      say('MODE DUPLIKAT');
+    }),
+    delF: () => !STATE.ui.cfm
+      ? (STATE.ui.cfm = 1, $('dl').textContent = '?', $('dl').classList.remove('u'), restyleAll())
+      : PIPE('HAPUS', async () => { await SCHEMAS[STATE.ui.tb].del(STATE.ui.idx); syncHeader(); renderList(); say('OK'); }),
+    delFlt: () => {
+      const tb = STATE.ui.tb, targets = getFilteredRows().filter(x => x.i >= 0);
+      if (!targets.length) return;
+      if (!STATE.ui.cfmFlt) return (STATE.ui.cfmFlt = 1), ($('bDelFlt').textContent = '?'), $('bDelFlt').classList.add('u'), restyleAll();
+      rstCfm();
+      return PIPE(`HAPUS ${targets.length}`, async () => {
+        for (const t of [...targets].reverse()) await SCHEMAS[tb].del(t.i, false);
+        if (tb !== 'profil') await loadAll();
+        else await syncPush().catch(() => {});
+        syncHeader();
+        renderList();
+        say('OK');
+      });
+    },
+    expF: () => {
+      if (STATE.ui.tb === 'workers') dl(`${($('wkNam')?.value || 'worker').replace(/\W+/g, '_')}.js`, $('wkCode')?.value || '', 'application/javascript');
+      else if (STATE.ui.tb === 'scripts') dl(`${($('gsNam')?.value || 'Code').replace(/\W+/g, '_')}.gs`, $('gsCode')?.value || '', 'application/javascript');
+      say('OK');
+    },
+    expCfg: () => {
+      const it = STATE.ui.idx >= 0 ? STATE.db.profs[STATE.ui.idx] : defaultProfile();
+      const id = it.id || 'p1';
+      const prof = {
+        ...defaultProfile(), ...it, id,
+        n: $('pNam')?.value.trim() || it.n || 'Utama',
+        token: $('pTok')?.value.trim() || it.token || '',
+        proxy: $('pPrx')?.value.trim() || it.proxy || '',
+        gTok: $('pGTok')?.value.trim() || it.gTok || '',
+        ghTok: $('pGhTok')?.value.trim() || it.ghTok || ''
+      };
+      dl('cfg.json', JSON.stringify({ cur: $('pAct')?.dataset.val === '1' ? id : (STATE.db.cur || id), profs: [prof] }, null, 2), 'application/json');
+      say('OK');
+    }
+  };
+
+  /* --- BOOTSTRAP & EVENT LISTENERS --- */
+  document.addEventListener('click', e => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act && ACTIONS[act] && !STATE.ui.lock) ACTIONS[act](e.target.closest('[data-act]'));
+  });
+
+  window.addEventListener('DOMContentLoaded', async () => {
+    const saved = await IDB.get('state').catch(() => null);
+    if (saved?.db) {
+      if (Array.isArray(saved.db.profs)) STATE.db.profs = saved.db.profs;
+      if (saved.db.vfs && typeof saved.db.vfs === 'object') STATE.db.vfs = saved.db.vfs;
+      if (Array.isArray(saved.db.del)) STATE.db.del = saved.db.del;
+      if (saved.db.cur) STATE.db.cur = saved.db.cur;
+      if (saved.d) Object.assign(STATE.data, saved.d);
+    }
+
+    try {
+      const r = await fetch('./cfg.json', { cache: 'no-store' });
+      if (r.ok) {
+        const c = await r.json();
+        if (c && typeof c === 'object') {
+          (Array.isArray(c.profs) ? c.profs : [c]).forEach((x, i) => {
+            const id = x.id || `p_cfg_${i}`;
+            const k = STATE.db.profs.findIndex(o => o.id === id);
+            const m = {
+              ...defaultProfile(x.n || ''), ...(k >= 0 ? STATE.db.profs[k] : {}), ...x, id,
+              accId: String(x.accId || x.accountId || x.account_id || '').trim(),
+              token: String(x.token || x.key || x.t || '').trim(),
+              proxy: String(x.proxy || '').trim(),
+              gTok: String(x.gTok || '').trim(),
+              ghTok: String(x.ghTok || '').trim()
+            };
+            k >= 0 ? (STATE.db.profs[k] = m) : STATE.db.profs.push(m);
+            if (!i && !STATE.db.cur) STATE.db.cur = c.cur || id;
+          });
+          STATE.ui.cfg = 'IDB+CFG';
+        }
+      }
+    } catch {}
+
+    $('q').oninput = () => { STATE.ui.lim = BATCH_SIZE; rstCfm(); syncHeader(); renderList(); };
+    $('st').onchange = e => { rstCfm(); navigateTab(e.target.value); };
+
+    $('impF').onchange = async e => {
+      const fs = [...(e.target.files || [])];
+      if (!fs.length) return;
+
+      if (STATE.ui.tb === 'pages' && $('pgHtml')) {
+        const n = slugify($('pgNam').value) || slugify(fs[0].name.replace(/\.[^.]+$/, '')) || 'draft';
+        if (!$('pgNam').value.trim()) $('pgNam').value = n;
+        if (fs.length === 1 && !fs[0].webkitRelativePath) {
+          const f = fs[0];
+          if (!$('pgFName').value.trim() || $('pgFName').value === 'index.html') $('pgFName').value = f.name.replace(/^\/+/, '');
+          $('pgHtml').value = await f.text().catch(() => '');
+          return say(`FILE DIMUAT (${f.name}) - KLIK ✓ UNTUK SIMPAN`);
+        }
+        for (const f of fs) {
+          const rel = (f.webkitRelativePath ? f.webkitRelativePath.replace(/^[^/]+\//, '') : f.name).replace(/^\/+/, '');
+          vfsOf(n)[rel] = await f.text().catch(() => '');
+        }
+        STATE.ui.fKey = '';
+        toggleSubEditor(true, false);
+        rnPgFileLst(n);
+        return say(`${fs.length} FILE FOLDER SIAP - KLIK ✓ FOOTER UNTUK DEPLOY`);
+      }
+
+      if (STATE.ui.tb === 'github' && $('ghCode')) {
+        const it = STATE.ui.idx >= 0 ? STATE.data.repos[STATE.ui.idx] : null;
+        const br = $('ghBr')?.value.trim() || it?.default_branch || 'main';
+        if (fs.length === 1 && !fs[0].webkitRelativePath) {
+          const f = fs[0];
+          if (!$('ghFName').value.trim() || $('ghFName').value === 'README.md') $('ghFName').value = f.name.replace(/^\/+/, '');
+          $('ghCode').value = await f.text().catch(() => '');
+          return say(`FILE DIMUAT (${f.name}) - KLIK ✓ UNTUK COMMIT`);
+        }
+        if (!it) return say('ERR: SIMPAN REPO DULU');
+        return PIPE(`PUSH ${fs.length} FILE`, async () => {
+          for (const f of fs) {
+            const rel = (f.webkitRelativePath ? f.webkitRelativePath.replace(/^[^/]+\//, '') : f.name).replace(/^\/+/, '');
+            const txt = await f.text().catch(() => '');
+            await backupGhFile(it.full_name, br, rel, STATE.ui.ghSha[rel], rel, txt);
+            const r = await GH.put(it.full_name, rel, txt, br, STATE.ui.ghSha[rel] || '');
+            STATE.ui.ghSha[rel] = r?.content?.sha || '';
+          }
+          STATE.ui.fKey = '';
+          toggleSubEditor(false, false);
+          rnGhFileLst();
+          say(`${fs.length} FILE COMMITTED`);
+        });
+      }
+
+      const f = fs[0], t = await f.text().catch(() => '');
+      if (STATE.ui.tb === 'workers' && $('wkCode')) {
+        if (!$('wkNam').value.trim()) $('wkNam').value = slugify(f.name.replace(/\.[^.]+$/, ''));
+        $('wkCode').value = t;
+      } else if (STATE.ui.tb === 'scripts' && $('gsCode')) {
+        if (!$('gsNam').value.trim()) $('gsNam').value = f.name.replace(/\.[^.]+$/, '');
+        $('gsCode').value = t;
+      } else if (STATE.ui.tb === 'profil' && $('pTok')) {
+        try {
+          const j = JSON.parse(t), s = Array.isArray(j) ? j[0] : (j.profs?.[0] || j);
+          $('pNam').value = s.n || '';
+          $('pTok').value = s.token || s.key || s.t || '';
+          $('pPrx').value = s.proxy || '';
+          $('pGTok').value = s.gTok || '';
+          $('pGhTok').value = s.ghTok || '';
+        } catch {
+          $('pTok').value = t.trim();
+        }
+      }
+      say('OK');
+    };
+
+    syncHeader();
+    renderList();
+
+    if (hasCf() || hasGs() || hasGh()) {
+      await PIPE('SYNC', async () => {
+        await syncPull(P()).catch(() => {});
+        const p = P();
+        if (hasCf(p) && !p.sub) p.sub = await CF.subGet(p).catch(() => '');
+        await loadAll();
+        syncHeader();
+        renderList();
+        say(`READY - ${STATE.ui.cfg}${P().n ? ` [${P().n}]` : ''}`);
+      });
+    }
+  });
+})();
+</script>
+</body>
+</html>
